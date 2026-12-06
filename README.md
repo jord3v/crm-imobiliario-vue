@@ -107,11 +107,12 @@ em produção.
 
 ## Deploy na Cloudflare (automático)
 
-O deploy automático escolhido é via **GitHub Actions**: cada push na branch
-`main` dispara o deploy só do que mudou — a API quando muda `apps/api/**`
-ou `packages/shared/**`, o front quando muda `apps/web/**` ou
-`packages/shared/**`. Os workflows estão em `.github/workflows/`
-(`deploy-api.yml` e `deploy-web.yml`).
+O deploy automático é **nativo da Cloudflare (Workers Builds + Pages)**:
+cada push na branch `main` dispara o deploy só do que mudou — a API quando
+muda `apps/api/**` ou `packages/shared/**`, o front quando muda
+`apps/web/**` ou `packages/shared/**`. Os arquivos em
+`.github/workflows/` (`deploy-api.yml` e `deploy-web.yml`) existem só
+localmente e são redundantes — não são usados.
 
 ### Os 3 recursos a criar
 
@@ -200,6 +201,44 @@ Base local: `http://localhost:3001`
 Sem o binding D1 as rotas respondem `503 { "erro": "Banco de dados não
 configurado (binding D1 ausente)" }`.
 
+## Autenticação (JWT, de ponta a ponta)
+
+Todas as rotas da API exigem login, exceto as públicas: `GET /api/health`,
+`POST /api/auth/login` e `POST /api/auth/setup`. Sem token (ou com token
+inválido/expirado) a API responde `401 { "erro": "Não autenticado" }`.
+
+| Rota | Quem pode | O quê |
+| --- | --- | --- |
+| `POST /api/auth/setup` | Pública, só com a tabela `usuarios` vazia | Cria o primeiro administrador `{nome, email, senha}` (senha ≥ 8 caracteres). Depois que existe um usuário, responde 403. |
+| `POST /api/auth/login` | Pública | `{email, senha}` → `{token, usuario}` (token JWT HS256, 8h). E-mail ou senha errados respondem 401 genérico. |
+| `GET /api/auth/me` | Logado | Devolve o usuário do token. |
+| `POST /api/auth/logout` | Logado | Stateless — só confirma; o front apaga o token. |
+| `GET /api/usuarios` · `POST /api/usuarios` · `PATCH /api/usuarios/:id` | Só `admin` | Listar, criar corretor e alterar papel/ativo. Outro papel responde 403. |
+
+Senhas são guardadas como hash **PBKDF2** (WebCrypto, salt aleatório de 16
+bytes, 100 mil iterações, SHA-256) na tabela `usuarios` (migration
+`0002_usuarios.sql`). Não há senha padrão no código nem no repositório.
+
+**Segredo JWT (`JWT_SECRET`):** o token é assinado com o secret do Worker
+(`c.env.JWT_SECRET`). Sem ele, o login e as rotas protegidas respondem
+500. Em produção ele já está definido como secret do Worker
+`crm-imobiliario-api` (nunca commite o valor). Para trocar, no dashboard:
+Worker > Settings > Variables > Add secret `JWT_SECRET` — ou
+`wrangler secret put JWT_SECRET`. Localmente, copie
+`apps/api/.dev.vars.example` para `apps/api/.dev.vars` (ignorado pelo git)
+com um valor aleatório forte.
+
+**No front:** o token fica em `localStorage` (chave `crm_token`) e vai em
+`Authorization: Bearer` em toda chamada. Em 401 o front limpa a sessão e
+volta para `/login`. O router exige login em todas as telas, exceto
+`/login` e `/setup`. A sidebar mostra o nome do usuário logado e o botão
+**Sair**; sem login, a sidebar fica escondida.
+
+**Primeiro acesso em produção:** abra
+https://crm-imobiliario-web.pages.dev/setup, crie a conta de
+administrador e depois entre em `/login`. Usuários de demonstração não
+existem — o banco remoto começa sem nenhum usuário.
+
 ## Páginas do front
 
 1. **Dashboard** — KPIs (leads ativos, visitas na semana, imóveis disponíveis,
@@ -216,14 +255,13 @@ configurado (binding D1 ausente)" }`.
 
 ## O que ficou pendente
 
-1. **Criar o D1 remoto** com a conta Cloudflare do Jorge (ver "Deploy na
-   Cloudflare"), preencher o `database_id` no `wrangler.toml`, criar o
-   token e os secrets/vars no GitHub e rodar migrate + seed remoto.
-   O deploy automático (GitHub Actions) já está pronto — falta só ligar.
-2. **Autenticação** — login do corretor (sessão/JWT) e proteção das rotas.
-3. **Front em produção** — publicar o Vue no Pages `crm-imobiliario-web`
-   (automático, ver "Deploy na Cloudflare") e ajustar o `FRONT_URL` da
-   API para a URL do Pages.
-4. **Integrações** — ViaCEP no cadastro de imóveis, Google Agenda nas visitas,
+1. **Integrações** — ViaCEP no cadastro de imóveis, Google Agenda nas visitas,
    captura de leads de e-mail/WhatsApp.
-5. **Comissões e relatórios** — valores fechados por mês e relatório de funil.
+2. **Comissões e relatórios** — valores fechados por mês e relatório de funil.
+3. **Gestão de usuários no front** — hoje criar/desativar usuários é só pela
+   API (`/api/usuarios`, admin); falta uma tela de usuários no Vue.
+4. **Recuperação de senha** — ainda não existe fluxo de "esqueci a senha".
+
+Já feito e em produção: D1 remoto `crm-imobiliario`, Worker
+`crm-imobiliario-api`, Pages `crm-imobiliario-web`, deploy automático por
+push na `main` (Workers Builds + Pages) e autenticação JWT (ver acima).

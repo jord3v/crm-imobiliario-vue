@@ -74,6 +74,21 @@ export const negociacoes = sqliteTable(
   (t) => [index('negociacoes_lead_idx').on(t.leadId), index('negociacoes_imovel_idx').on(t.imovelId)],
 )
 
+export const usuarios = sqliteTable(
+  'usuarios',
+  {
+    id: text('id').primaryKey(),
+    nome: text('nome').notNull(),
+    email: text('email').notNull(),
+    senhaHash: text('senha_hash').notNull(),
+    papel: text('papel').notNull(),
+    ativo: integer('ativo').notNull().default(1),
+    criadoEm: text('criado_em').notNull(),
+    atualizadoEm: text('atualizado_em').notNull(),
+  },
+  (t) => [uniqueIndex('usuarios_email_idx').on(t.email)],
+)
+
 export const visitas = sqliteTable(
   'visitas',
   {

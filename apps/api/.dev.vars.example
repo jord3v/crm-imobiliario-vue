@@ -1,0 +1,8 @@
+# Segredo do JWT (HS256) — só para desenvolvimento local.
+# Copie para `.dev.vars` (já ignorado pelo git) e gere um valor aleatório forte:
+#   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+# Em produção, defina como secret do Worker (nunca commite):
+#   wrangler secret put JWT_SECRET
+#   ou no dashboard: Worker > Settings > Variables > Add secret.
+# Sem JWT_SECRET, o login responde 500 e as rotas protegidas também.
+JWT_SECRET=troque-por-um-segredo-aleatorio-de-32-bytes

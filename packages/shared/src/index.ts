@@ -185,6 +185,59 @@ export type Visita = z.infer<typeof visitaSchema>
 export type VisitaInput = z.infer<typeof visitaInputSchema>
 
 // ---------------------------------------------------------------------------
+// Usuários / autenticação
+// ---------------------------------------------------------------------------
+
+export const PAPEIS_USUARIO = ['admin', 'corretor'] as const
+export type PapelUsuario = (typeof PAPEIS_USUARIO)[number]
+
+export const PAPEL_USUARIO_LABEL: Record<PapelUsuario, string> = {
+  admin: 'Administrador',
+  corretor: 'Corretor',
+}
+
+/** Usuário devolvido pela API — nunca inclui senha_hash. */
+export const usuarioSchema = z.object({
+  id: z.string(),
+  nome: z.string().min(2, 'Informe o nome'),
+  email: z.string().email('E-mail inválido'),
+  papel: z.enum(PAPEIS_USUARIO),
+  ativo: z.boolean(),
+  criadoEm: z.string(),
+  atualizadoEm: z.string(),
+})
+export type Usuario = z.infer<typeof usuarioSchema>
+
+/** Criação de usuário (só admin). A senha é transformada em hash PBKDF2 no servidor. */
+export const usuarioInputSchema = z.object({
+  nome: z.string().min(2, 'Informe o nome'),
+  email: z.string().email('E-mail inválido'),
+  senha: z.string().min(8, 'A senha precisa ter ao menos 8 caracteres'),
+  papel: z.enum(PAPEIS_USUARIO).default('corretor'),
+})
+export type UsuarioInput = z.infer<typeof usuarioInputSchema>
+
+export const loginSchema = z.object({
+  email: z.string().email('E-mail inválido'),
+  senha: z.string().min(1, 'Informe a senha'),
+})
+export type LoginInput = z.infer<typeof loginSchema>
+
+/** Primeiro acesso: cria o administrador inicial. Só funciona quando não há usuários. */
+export const setupSchema = z.object({
+  nome: z.string().min(2, 'Informe o nome'),
+  email: z.string().email('E-mail inválido'),
+  senha: z.string().min(8, 'A senha precisa ter ao menos 8 caracteres'),
+})
+export type SetupInput = z.infer<typeof setupSchema>
+
+export const authResponseSchema = z.object({
+  token: z.string(),
+  usuario: usuarioSchema,
+})
+export type AuthResponse = z.infer<typeof authResponseSchema>
+
+// ---------------------------------------------------------------------------
 // Dados de demonstração (seed) — nomes fictícios, NÃO são dados reais.
 // Usados pelo front (Pinia) e pela API Hono, para a base nascer navegável.
 // ---------------------------------------------------------------------------

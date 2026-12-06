@@ -1,31 +1,44 @@
 import {
   imovelInputSchema,
   leadInputSchema,
+  loginSchema,
   negociacaoInputSchema,
+  setupSchema,
+  usuarioInputSchema,
   visitaInputSchema,
 } from '@crm/shared'
-import { Hono } from 'hono'
+import { Hono, type Context, type Next } from 'hono'
 import { cors } from 'hono/cors'
+import { sign, verify } from 'hono/jwt'
 import { zValidator } from '@hono/zod-validator'
+import { z } from 'zod'
+import { expiracaoToken, hashSenha, verificarSenha, type TokenPayload } from './auth.js'
 import {
   atualizarImovel,
   atualizarLead,
   atualizarNegociacao,
+  atualizarUsuario,
   atualizarVisita,
   buscarImovel,
   buscarLead,
+  buscarUsuarioPorEmail,
+  buscarUsuarioPorId,
+  contarUsuarios,
   criarImovel,
   criarLead,
   criarNegociacao,
+  criarUsuario,
   criarVisita,
   getDb,
   listarImoveis,
   listarLeads,
   listarNegociacoes,
+  listarUsuarios,
   listarVisitas,
   nowIso,
   removerImovel,
   removerLead,
+  toUsuario,
   type D1,
 } from './db/repository.js'
 
@@ -40,6 +53,11 @@ export type Env = {
   Bindings: {
     DB?: D1
     FRONT_URL?: string
+    /** Segredo do JWT — secret do Worker, nunca commitar (ver apps/api/.dev.vars.example). */
+    JWT_SECRET?: string
+  }
+  Variables: {
+    usuario: TokenPayload
   }
 }
 
@@ -63,6 +81,38 @@ function dbOuNull(env: Env['Bindings']) {
   return getDb(env.DB)
 }
 
+// ---------------------------------------------------------------------------
+// Autenticação (JWT) — protege todas as rotas, exceto as públicas abaixo.
+// Públicas: GET /api/health, POST /api/auth/login, POST /api/auth/setup.
+// Sem token ou token inválido/expirado -> 401; papel insuficiente -> 403.
+// ---------------------------------------------------------------------------
+const ROTAS_PUBLICAS = ['/api/health', '/api/auth/login', '/api/auth/setup']
+
+app.use('/api/*', async (c, next) => {
+  if (c.req.method === 'OPTIONS' || ROTAS_PUBLICAS.includes(c.req.path)) return next()
+  const secret = c.env.JWT_SECRET
+  if (!secret) {
+    return c.json({ erro: 'Autenticação não configurada no servidor (JWT_SECRET ausente)' }, 500)
+  }
+  const auth = c.req.header('Authorization')
+  const token = auth?.startsWith('Bearer ') ? auth.slice(7) : null
+  if (!token) return c.json({ erro: 'Não autenticado' }, 401)
+  try {
+    const payload = (await verify(token, secret, 'HS256')) as unknown as TokenPayload
+    if (!payload?.sub || !payload?.papel) return c.json({ erro: 'Não autenticado' }, 401)
+    c.set('usuario', payload)
+  } catch {
+    return c.json({ erro: 'Não autenticado' }, 401)
+  }
+  return next()
+})
+
+async function exigirAdmin(c: Context<Env>, next: Next) {
+  const usuario = c.get('usuario')
+  if (usuario?.papel !== 'admin') return c.json({ erro: 'Acesso restrito a administradores' }, 403)
+  return next()
+}
+
 const ERRO_SEM_DB = { erro: 'Banco de dados não configurado (binding D1 ausente)' } as const
 
 // ---------------------------------------------------------------------------
@@ -71,6 +121,88 @@ const ERRO_SEM_DB = { erro: 'Banco de dados não configurado (binding D1 ausente
 app.get('/api/health', (c) =>
   c.json({ ok: true, service: 'crm-imobiliario-api', db: c.env.DB ? 'd1' : 'ausente', ts: nowIso() }),
 )
+
+// ---------------------------------------------------------------------------
+// Autenticação
+// ---------------------------------------------------------------------------
+app.post('/api/auth/login', zValidator('json', loginSchema), async (c) => {
+  const db = dbOuNull(c.env)
+  if (!db) return c.json(ERRO_SEM_DB, 503)
+  const secret = c.env.JWT_SECRET
+  if (!secret) {
+    return c.json({ erro: 'Autenticação não configurada no servidor (JWT_SECRET ausente)' }, 500)
+  }
+  const { email, senha } = c.req.valid('json')
+  const row = await buscarUsuarioPorEmail(db, email)
+  const senhaOk = row && row.ativo === 1 ? await verificarSenha(senha, row.senhaHash) : false
+  if (!row || !senhaOk) return c.json({ erro: 'E-mail ou senha inválidos' }, 401)
+  const usuario = toUsuario(row)
+  const token = await sign(
+    { sub: usuario.id, nome: usuario.nome, email: usuario.email, papel: usuario.papel, exp: expiracaoToken() },
+    secret,
+    'HS256',
+  )
+  return c.json({ token, usuario })
+})
+
+app.get('/api/auth/me', async (c) => {
+  const db = dbOuNull(c.env)
+  if (!db) return c.json(ERRO_SEM_DB, 503)
+  const usuario = await buscarUsuarioPorId(db, c.get('usuario').sub)
+  if (!usuario || !usuario.ativo) return c.json({ erro: 'Não autenticado' }, 401)
+  return c.json({ usuario })
+})
+
+app.post('/api/auth/logout', (c) => c.json({ ok: true }))
+
+app.post('/api/auth/setup', zValidator('json', setupSchema), async (c) => {
+  const db = dbOuNull(c.env)
+  if (!db) return c.json(ERRO_SEM_DB, 503)
+  if ((await contarUsuarios(db)) > 0) {
+    return c.json({ erro: 'Já existe um usuário cadastrado' }, 403)
+  }
+  const { nome, email, senha } = c.req.valid('json')
+  const usuario = await criarUsuario(db, { nome, email, senhaHash: await hashSenha(senha), papel: 'admin' })
+  return c.json({ usuario }, 201)
+})
+
+// ---------------------------------------------------------------------------
+// Usuários (só admin)
+// ---------------------------------------------------------------------------
+app.get('/api/usuarios', exigirAdmin, async (c) => {
+  const db = dbOuNull(c.env)
+  if (!db) return c.json(ERRO_SEM_DB, 503)
+  return c.json(await listarUsuarios(db))
+})
+
+app.post('/api/usuarios', exigirAdmin, zValidator('json', usuarioInputSchema), async (c) => {
+  const db = dbOuNull(c.env)
+  if (!db) return c.json(ERRO_SEM_DB, 503)
+  const { nome, email, senha, papel } = c.req.valid('json')
+  if (await buscarUsuarioPorEmail(db, email)) {
+    return c.json({ erro: 'Já existe um usuário com esse e-mail' }, 409)
+  }
+  const usuario = await criarUsuario(db, { nome, email, senhaHash: await hashSenha(senha), papel })
+  return c.json(usuario, 201)
+})
+
+const usuarioPatchSchema = z.object({
+  nome: z.string().min(2).optional(),
+  papel: z.enum(['admin', 'corretor']).optional(),
+  ativo: z.boolean().optional(),
+})
+
+app.patch('/api/usuarios/:id', exigirAdmin, zValidator('json', usuarioPatchSchema), async (c) => {
+  const db = dbOuNull(c.env)
+  if (!db) return c.json(ERRO_SEM_DB, 503)
+  const id = c.req.param('id')
+  const patch = c.req.valid('json')
+  if (patch.ativo === false && c.get('usuario').sub === id) {
+    return c.json({ erro: 'Você não pode desativar a sua própria conta' }, 403)
+  }
+  const usuario = await atualizarUsuario(db, id, patch)
+  return usuario ? c.json(usuario) : c.json({ erro: 'Usuário não encontrado' }, 404)
+})
 
 // ---------------------------------------------------------------------------
 // Leads

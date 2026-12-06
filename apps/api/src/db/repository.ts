@@ -5,6 +5,8 @@ import type {
   LeadInput,
   Negociacao,
   NegociacaoInput,
+  PapelUsuario,
+  Usuario,
   Visita,
   VisitaInput,
 } from '@crm/shared'
@@ -25,6 +27,91 @@ export type Db = NonNullable<ReturnType<typeof getDb>>
 // Conversão linha do D1 <-> tipos de @crm/shared.
 // O D1 devolve INTEGER 0/1 para booleanos e NULL para opcionais ausentes.
 // ---------------------------------------------------------------------------
+
+type UsuarioRow = typeof schema.usuarios.$inferSelect
+
+/** Usuário público (sem senha_hash). A linha crua com o hash só é usada no login. */
+export function toUsuario(r: UsuarioRow): Usuario {
+  return {
+    id: r.id,
+    nome: r.nome,
+    email: r.email,
+    papel: r.papel as PapelUsuario,
+    ativo: r.ativo === 1,
+    criadoEm: r.criadoEm,
+    atualizadoEm: r.atualizadoEm,
+  }
+}
+
+export async function contarUsuarios(db: Db): Promise<number> {
+  const rows = await db.select({ id: schema.usuarios.id }).from(schema.usuarios)
+  return rows.length
+}
+
+export async function buscarUsuarioPorEmail(db: Db, email: string): Promise<UsuarioRow | null> {
+  const rows = await db
+    .select()
+    .from(schema.usuarios)
+    .where(eq(schema.usuarios.email, email.toLowerCase().trim()))
+    .limit(1)
+  return rows[0] ?? null
+}
+
+export async function buscarUsuarioPorId(db: Db, id: string): Promise<Usuario | null> {
+  const rows = await db.select().from(schema.usuarios).where(eq(schema.usuarios.id, id)).limit(1)
+  return rows[0] ? toUsuario(rows[0]) : null
+}
+
+export async function listarUsuarios(db: Db): Promise<Usuario[]> {
+  const rows = await db.select().from(schema.usuarios).orderBy(desc(schema.usuarios.criadoEm))
+  return rows.map(toUsuario)
+}
+
+export async function criarUsuario(
+  db: Db,
+  input: { nome: string; email: string; senhaHash: string; papel: PapelUsuario },
+): Promise<Usuario> {
+  const agora = nowIso()
+  const usuario: Usuario = {
+    id: newId('user'),
+    nome: input.nome,
+    email: input.email.toLowerCase().trim(),
+    papel: input.papel,
+    ativo: true,
+    criadoEm: agora,
+    atualizadoEm: agora,
+  }
+  await db.insert(schema.usuarios).values({
+    id: usuario.id,
+    nome: usuario.nome,
+    email: usuario.email,
+    senhaHash: input.senhaHash,
+    papel: usuario.papel,
+    ativo: 1,
+    criadoEm: agora,
+    atualizadoEm: agora,
+  })
+  return usuario
+}
+
+export async function atualizarUsuario(
+  db: Db,
+  id: string,
+  patch: { nome?: string; papel?: PapelUsuario; ativo?: boolean },
+): Promise<Usuario | null> {
+  const atual = await buscarUsuarioPorId(db, id)
+  if (!atual) return null
+  await db
+    .update(schema.usuarios)
+    .set({
+      nome: patch.nome ?? atual.nome,
+      papel: patch.papel ?? atual.papel,
+      ativo: patch.ativo !== undefined ? (patch.ativo ? 1 : 0) : (atual.ativo ? 1 : 0),
+      atualizadoEm: nowIso(),
+    })
+    .where(eq(schema.usuarios.id, id))
+  return buscarUsuarioPorId(db, id)
+}
 
 type LeadRow = typeof schema.leads.$inferSelect
 type ImovelRow = typeof schema.imoveis.$inferSelect
