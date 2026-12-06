@@ -1,6 +1,18 @@
 // Cliente HTTP da API Hono.
-// Em dev o Vite faz proxy de /api para http://localhost:3001 (ver vite.config.ts),
-// onde roda `wrangler dev --local` com o D1 local.
+//
+// Base da API:
+// - Em produção, `VITE_API_URL` (definida no build, ver apps/web/.env.example)
+//   aponta para a URL pública do Worker, ex.:
+//   https://crm-imobiliario-api.<seu-subdominio>.workers.dev
+// - Sem ela (dev), usa o caminho relativo `/api`: o Vite faz proxy de /api
+//   para http://localhost:3001 (ver vite.config.ts), onde roda
+//   `wrangler dev --local` com o D1 local. Em produção no Cloudflare Pages
+//   não há proxy do Vite, por isso a variável é obrigatória lá.
+const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? ''
+
+function url(path: string): string {
+  return `${API_BASE}${path}`
+}
 
 export class ApiError extends Error {
   status: number
@@ -13,12 +25,17 @@ export class ApiError extends Error {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
   try {
-    res = await fetch(path, {
+    res = await fetch(url(path), {
       ...init,
       headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
     })
   } catch {
-    throw new ApiError(0, 'Não foi possível conectar à API. Verifique se ela está rodando (npm run dev:api).')
+    throw new ApiError(
+      0,
+      API_BASE
+        ? 'Não foi possível conectar à API. Verifique se o Worker está no ar e se VITE_API_URL está certa.'
+        : 'Não foi possível conectar à API. Verifique se ela está rodando (npm run dev:api).',
+    )
   }
   if (!res.ok) {
     let mensagem = `A API respondeu com erro ${res.status}.`
