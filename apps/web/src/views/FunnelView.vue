@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { computed, onMounted } from 'vue'
 import ApiAlert from '@/components/ApiAlert.vue'
+import PageHeader from '@/components/layout/PageHeader.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -72,10 +73,10 @@ async function onDrop(event: DragEvent, stages: DealStage[]): Promise<void> {
 
 <template>
   <div class="space-y-6">
-    <div>
-      <h1 class="text-2xl font-semibold tracking-tight">Funil de negociação</h1>
-      <p class="text-sm text-muted-foreground">Arraste os cards entre as etapas ou use as setas. São 7 colunas — a última agrupa Fechado e Perdido.</p>
-    </div>
+    <PageHeader
+      title="Funil de negociação"
+      description="Arraste os cards entre as etapas ou use as setas. São 7 colunas — a última agrupa Fechado e Perdido."
+    />
 
     <ApiAlert
       :loading="dealsStore.loading"

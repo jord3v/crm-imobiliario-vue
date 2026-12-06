@@ -4,6 +4,7 @@ import { CalendarPlus, Check, X } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { computed, onMounted, reactive, ref } from 'vue'
 import ApiAlert from '@/components/ApiAlert.vue'
+import PageHeader from '@/components/layout/PageHeader.vue'
 import FilterSelect from '@/components/FilterSelect.vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -98,13 +99,11 @@ async function changeStatus(id: string, status: 'done' | 'cancelled'): Promise<v
 
 <template>
   <div class="space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="text-2xl font-semibold tracking-tight">Agenda de visitas</h1>
-        <p class="text-sm text-muted-foreground">{{ orderedVisits.length }} visitas registradas.</p>
-      </div>
-      <Button @click="openNew"><CalendarPlus class="size-4" /> Agendar visita</Button>
-    </div>
+    <PageHeader title="Agenda de visitas" :description="`${orderedVisits.length} visitas registradas.`">
+      <template #actions>
+        <Button @click="openNew"><CalendarPlus class="size-4" /> Agendar visita</Button>
+      </template>
+    </PageHeader>
 
     <ApiAlert :loading="visitsStore.loading" :error="visitsStore.error" @retry="visitsStore.load(true)" />
 

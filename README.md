@@ -328,16 +328,41 @@ vale até expirar, no máximo 8h), sem rate limit por IP no login além do
 lockout por conta (o lockout é durável no D1; o limite por IP seria por
 isolate do Worker e não é confiável sozinho).
 
+## Shell do front (shadcn-vue-admin)
+
+O layout do front segue o
+[shadcn-vue-admin](https://github.com/whbbit1999/shadcn-vue-admin)
+(licença MIT, de Whbbit1999 — ver a atribuição no final deste README):
+sidebar colapsável para ícones, header com breadcrumb e busca global
+(⌘K / Ctrl+K), cabeçalho de página padronizado (título, descrição,
+ações) e tabelas de dados com TanStack Table (busca, ordenação por
+coluna, paginação).
+
+O shell foi **adaptado**, não copiado: a arquitetura de layout do
+template foi reimplementada neste projeto com os componentes oficiais do
+registry shadcn-vue (`sidebar`, `command`, `breadcrumb`, `pagination`,
+`collapsible`, `tooltip`, `kbd`, `popover`) e código próprio, mantendo
+o router manual, os stores Pinia, a lib de API (Bearer JWT) e a
+autenticação intactos — sem adotar o roteamento automático
+(`vite-plugin-vue-layouts` / `unplugin-vue-router`), o TanStack Query
+nem o i18n do template. O TanStack Table usado é a v8 (`@tanstack/vue-table@^8.21.3`),
+compatível com o TypeScript/Vite atuais do projeto, em vez da v9 do
+template. O tema continua o do projeto: claro por padrão (com
+alternância para escuro no header), primário azul discreto e fonte
+Inter.
+
 ## Páginas do front
 
 1. **Dashboard** (`/`) — KPIs (leads ativos, visitas na semana, imóveis
    disponíveis, valor em negociação), resumo do funil e próximas visitas.
-2. **Leads / Clientes** (`/leads`) — tabela com busca e filtro por
-   status/origem, criar e editar lead em Dialog, excluir com confirmação
-   (AlertDialog), chamar no WhatsApp, toasts de sucesso/erro.
-3. **Imóveis** (`/properties`) — grade de cards com placeholder neutro,
-   código, valor em R$, filtros por finalidade/tipo/status e compartilhar
-   no WhatsApp. A rota antiga `/imoveis` redireciona para cá.
+2. **Leads / Clientes** (`/leads`) — DataTable com busca global,
+   ordenação, paginação e filtros por status/origem, criar e editar lead
+   em Dialog, excluir com confirmação (AlertDialog), chamar no WhatsApp,
+   toasts de sucesso/erro.
+3. **Imóveis** (`/properties`) — DataTable com busca, ordenação por
+   preço/código, paginação e filtros por finalidade/tipo/status,
+   compartilhar no WhatsApp por linha. A rota antiga `/imoveis`
+   redireciona para cá.
 4. **Funil** (`/deals`) — Kanban com 7 colunas (Novo lead, Primeiro contato,
    Visita agendada, Visita realizada, Proposta enviada, Em negociação,
    Fechado / Perdido). Mover por arrastar e soltar ou pelas setas. A rota
@@ -366,4 +391,15 @@ Já feito e em produção: D1 remoto `crm-imobiliario`, Worker
 `crm-imobiliario-api`, Pages `crm-imobiliario-web`, deploy automático por
 push na `main` (Workers Builds + Pages), autenticação JWT (ver acima),
 componentes shadcn-vue oficiais, tabelas/colunas em inglês (migration
-0003) e revisão de segurança (ver "Segurança").
+0003), revisão de segurança (ver "Segurança") e o shell
+shadcn-vue-admin (ver acima).
+
+## Créditos
+
+- **shadcn-vue-admin** — layout do front adaptado a partir do projeto de
+  [Whbbit1999](https://github.com/whbbit1999/shadcn-vue-admin),
+  licenciado sob **MIT License** (Copyright © Whbbit1999). O shell foi
+  reimplementado neste repositório com componentes oficiais do registry
+  shadcn-vue e código próprio; nenhum arquivo do template foi copiado
+  verbatim.
+- **shadcn-vue** — componentes de UI (registry oficial, licença MIT).

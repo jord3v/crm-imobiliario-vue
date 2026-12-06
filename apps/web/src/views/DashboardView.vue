@@ -4,6 +4,7 @@ import { Building2, CalendarDays, Handshake, Users } from 'lucide-vue-next'
 import { computed, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
 import ApiAlert from '@/components/ApiAlert.vue'
+import PageHeader from '@/components/layout/PageHeader.vue'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -92,10 +93,7 @@ const kpis = computed(() => [
 
 <template>
   <div class="space-y-6">
-    <div>
-      <h1 class="text-2xl font-semibold tracking-tight">Dashboard</h1>
-      <p class="text-sm text-muted-foreground">Visão geral da sua carteira.</p>
-    </div>
+    <PageHeader title="Dashboard" description="Visão geral da sua carteira." />
 
     <ApiAlert :loading="loading" :error="error" @retry="reloadAll" />
 
