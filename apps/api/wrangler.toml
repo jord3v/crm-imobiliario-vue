@@ -1,0 +1,25 @@
+# Cloudflare Workers + D1 — API do CRM Imobiliário
+name = "crm-imobiliario-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-06"
+
+# URL do front (Vite em dev). Em produção, trocar pelo domínio do front.
+[vars]
+FRONT_URL = "http://localhost:5173"
+
+# Banco Cloudflare D1 (SQLite gerenciado).
+# database_id é um PLACEHOLDER: o banco remoto ainda NÃO foi criado.
+# Para criar (com a conta Cloudflare do Jorge, logado com `npx wrangler login`):
+#   npx wrangler d1 create crm-imobiliario
+# Copiar o `database_id` devolvido pelo comando para o campo abaixo e rodar:
+#   npx wrangler d1 migrations apply crm-imobiliario --remote
+#   npm run db:seed:remote
+# O D1 LOCAL não precisa do id real: `wrangler dev --local` e os comandos
+# `--local` criam/usam o SQLite local em .wrangler/state.
+[[d1_databases]]
+binding = "DB"
+database_name = "crm-imobiliario"
+database_id = "00000000-0000-0000-0000-000000000000"
+# As migrations do Drizzle ficam em drizzle/migrations (o seed fica em
+# drizzle/seed.sql e NÃO é migration — ele roda via `db:seed:*`).
+migrations_dir = "drizzle/migrations"
