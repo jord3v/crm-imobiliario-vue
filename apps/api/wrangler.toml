@@ -8,18 +8,15 @@ compatibility_date = "2026-12-06"
 FRONT_URL = "http://localhost:5173"
 
 # Banco Cloudflare D1 (SQLite gerenciado).
-# database_id é um PLACEHOLDER: o banco remoto ainda NÃO foi criado.
-# Para criar (com a conta Cloudflare do Jorge, logado com `npx wrangler login`):
-#   npx wrangler d1 create crm-imobiliario
-# Copiar o `database_id` devolvido pelo comando para o campo abaixo e rodar:
-#   npx wrangler d1 migrations apply crm-imobiliario --remote
-#   npm run db:seed:remote
+# Criado em 2026-12-06 na conta Desenvolvimento@wc4.com.br via API:
+#   database_id = "04c2f5b0-8bb2-4c7f-93f8-ee8a9c12af75"
+# Migration 0001 e seed de demonstração já aplicados no D1 remoto.
 # O D1 LOCAL não precisa do id real: `wrangler dev --local` e os comandos
 # `--local` criam/usam o SQLite local em .wrangler/state.
 [[d1_databases]]
 binding = "DB"
 database_name = "crm-imobiliario"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "04c2f5b0-8bb2-4c7f-93f8-ee8a9c12af75"
 # As migrations do Drizzle ficam em drizzle/migrations (o seed fica em
 # drizzle/seed.sql e NÃO é migration — ele roda via `db:seed:*`).
 migrations_dir = "drizzle/migrations"
