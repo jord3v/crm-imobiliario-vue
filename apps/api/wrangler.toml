@@ -3,9 +3,10 @@ name = "crm-imobiliario-api"
 main = "src/index.ts"
 compatibility_date = "2026-12-06"
 
-# URL do front (Vite em dev). Em produção, trocar pelo domínio do front.
+# URL do front em produção (Cloudflare Pages).
+# Em dev, o front roda em http://localhost:5173 (ver apps/web/.env.example).
 [vars]
-FRONT_URL = "http://localhost:5173"
+FRONT_URL = "https://crm-imobiliario-web.pages.dev"
 
 # Banco Cloudflare D1 (SQLite gerenciado).
 # Criado em 2026-12-06 na conta Desenvolvimento@wc4.com.br via API:
