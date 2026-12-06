@@ -1,17 +1,19 @@
 import type {
-  Imovel,
-  ImovelInput,
+  Deal,
+  DealInput,
   Lead,
   LeadInput,
-  Negociacao,
-  NegociacaoInput,
-  PapelUsuario,
-  Usuario,
-  Visita,
-  VisitaInput,
+  Property,
+  PropertyInput,
+  User,
+  UserInput,
+  UserRole,
+  Visit,
+  VisitInput,
 } from '@crm/shared'
 import { and, desc, eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
+import { LOCKOUT_MINUTES, MAX_FAILED_ATTEMPTS } from '../auth.js'
 import * as schema from './schema.js'
 
 export type D1 = import('@cloudflare/workers-types').D1Database
@@ -24,171 +26,201 @@ export function getDb(binding: D1 | undefined) {
 export type Db = NonNullable<ReturnType<typeof getDb>>
 
 // ---------------------------------------------------------------------------
-// Conversão linha do D1 <-> tipos de @crm/shared.
-// O D1 devolve INTEGER 0/1 para booleanos e NULL para opcionais ausentes.
+// D1 row <-> @crm/shared type conversion.
+// D1 returns INTEGER 0/1 for booleans and NULL for missing optionals.
 // ---------------------------------------------------------------------------
 
-type UsuarioRow = typeof schema.usuarios.$inferSelect
+export type UserRow = typeof schema.users.$inferSelect
 
-/** Usuário público (sem senha_hash). A linha crua com o hash só é usada no login. */
-export function toUsuario(r: UsuarioRow): Usuario {
+/** Public user (no password_hash). The raw row with the hash is only used at login. */
+export function toUser(r: UserRow): User {
   return {
     id: r.id,
-    nome: r.nome,
+    name: r.name,
     email: r.email,
-    papel: r.papel as PapelUsuario,
-    ativo: r.ativo === 1,
-    criadoEm: r.criadoEm,
-    atualizadoEm: r.atualizadoEm,
+    role: r.role as UserRole,
+    active: r.active === 1,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
   }
 }
 
-export async function contarUsuarios(db: Db): Promise<number> {
-  const rows = await db.select({ id: schema.usuarios.id }).from(schema.usuarios)
+export async function countUsers(db: Db): Promise<number> {
+  const rows = await db.select({ id: schema.users.id }).from(schema.users)
   return rows.length
 }
 
-export async function buscarUsuarioPorEmail(db: Db, email: string): Promise<UsuarioRow | null> {
+export async function findUserByEmail(db: Db, email: string): Promise<UserRow | null> {
   const rows = await db
     .select()
-    .from(schema.usuarios)
-    .where(eq(schema.usuarios.email, email.toLowerCase().trim()))
+    .from(schema.users)
+    .where(eq(schema.users.email, email.toLowerCase().trim()))
     .limit(1)
   return rows[0] ?? null
 }
 
-export async function buscarUsuarioPorId(db: Db, id: string): Promise<Usuario | null> {
-  const rows = await db.select().from(schema.usuarios).where(eq(schema.usuarios.id, id)).limit(1)
-  return rows[0] ? toUsuario(rows[0]) : null
+export async function findUserById(db: Db, id: string): Promise<User | null> {
+  const rows = await db.select().from(schema.users).where(eq(schema.users.id, id)).limit(1)
+  return rows[0] ? toUser(rows[0]) : null
 }
 
-export async function listarUsuarios(db: Db): Promise<Usuario[]> {
-  const rows = await db.select().from(schema.usuarios).orderBy(desc(schema.usuarios.criadoEm))
-  return rows.map(toUsuario)
+export async function listUsers(db: Db): Promise<User[]> {
+  const rows = await db.select().from(schema.users).orderBy(desc(schema.users.createdAt))
+  return rows.map(toUser)
 }
 
-export async function criarUsuario(
+export async function createUser(
   db: Db,
-  input: { nome: string; email: string; senhaHash: string; papel: PapelUsuario },
-): Promise<Usuario> {
-  const agora = nowIso()
-  const usuario: Usuario = {
+  input: { name: string; email: string; passwordHash: string; role: UserRole },
+): Promise<User> {
+  const now = nowIso()
+  const user: User = {
     id: newId('user'),
-    nome: input.nome,
+    name: input.name,
     email: input.email.toLowerCase().trim(),
-    papel: input.papel,
-    ativo: true,
-    criadoEm: agora,
-    atualizadoEm: agora,
+    role: input.role,
+    active: true,
+    createdAt: now,
+    updatedAt: now,
   }
-  await db.insert(schema.usuarios).values({
-    id: usuario.id,
-    nome: usuario.nome,
-    email: usuario.email,
-    senhaHash: input.senhaHash,
-    papel: usuario.papel,
-    ativo: 1,
-    criadoEm: agora,
-    atualizadoEm: agora,
+  await db.insert(schema.users).values({
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    passwordHash: input.passwordHash,
+    role: user.role,
+    active: 1,
+    failedAttempts: 0,
+    lockedUntil: null,
+    createdAt: now,
+    updatedAt: now,
   })
-  return usuario
+  return user
 }
 
-export async function atualizarUsuario(
+export async function updateUser(
   db: Db,
   id: string,
-  patch: { nome?: string; papel?: PapelUsuario; ativo?: boolean },
-): Promise<Usuario | null> {
-  const atual = await buscarUsuarioPorId(db, id)
-  if (!atual) return null
+  patch: { name?: string; role?: UserRole; active?: boolean },
+): Promise<User | null> {
+  const current = await findUserById(db, id)
+  if (!current) return null
   await db
-    .update(schema.usuarios)
+    .update(schema.users)
     .set({
-      nome: patch.nome ?? atual.nome,
-      papel: patch.papel ?? atual.papel,
-      ativo: patch.ativo !== undefined ? (patch.ativo ? 1 : 0) : (atual.ativo ? 1 : 0),
-      atualizadoEm: nowIso(),
+      name: patch.name ?? current.name,
+      role: patch.role ?? current.role,
+      active: patch.active !== undefined ? (patch.active ? 1 : 0) : (current.active ? 1 : 0),
+      updatedAt: nowIso(),
     })
-    .where(eq(schema.usuarios.id, id))
-  return buscarUsuarioPorId(db, id)
+    .where(eq(schema.users.id, id))
+  return findUserById(db, id)
+}
+
+/** True when the account is currently locked out (failed login attempts). */
+export function isLocked(row: UserRow): boolean {
+  if (!row.lockedUntil) return false
+  return new Date(row.lockedUntil).getTime() > Date.now()
+}
+
+/** Records a failed login; locks the account for LOCKOUT_MINUTES after MAX_FAILED_ATTEMPTS. */
+export async function recordFailedLogin(db: Db, row: UserRow): Promise<void> {
+  const attempts = (row.failedAttempts ?? 0) + 1
+  const lockedUntil =
+    attempts >= MAX_FAILED_ATTEMPTS ? new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000).toISOString() : null
+  await db
+    .update(schema.users)
+    .set({ failedAttempts: attempts, lockedUntil, updatedAt: nowIso() })
+    .where(eq(schema.users.id, row.id))
+}
+
+/** Clears the failed-attempt counter after a successful login. */
+export async function resetFailedLogins(db: Db, row: UserRow): Promise<void> {
+  if (row.failedAttempts === 0 && !row.lockedUntil) return
+  await db
+    .update(schema.users)
+    .set({ failedAttempts: 0, lockedUntil: null, updatedAt: nowIso() })
+    .where(eq(schema.users.id, row.id))
 }
 
 type LeadRow = typeof schema.leads.$inferSelect
-type ImovelRow = typeof schema.imoveis.$inferSelect
-type NegociacaoRow = typeof schema.negociacoes.$inferSelect
-type VisitaRow = typeof schema.visitas.$inferSelect
+type PropertyRow = typeof schema.properties.$inferSelect
+type DealRow = typeof schema.deals.$inferSelect
+type VisitRow = typeof schema.visits.$inferSelect
 
 function toLead(r: LeadRow): Lead {
   return {
     id: r.id,
-    nome: r.nome,
-    telefone: r.telefone,
+    name: r.name,
+    phone: r.phone,
     email: r.email ?? undefined,
-    origem: r.origem as Lead['origem'],
-    interesse: r.interesse as Lead['interesse'],
-    faixaValorMin: r.faixaValorMin ?? undefined,
-    faixaValorMax: r.faixaValorMax ?? undefined,
+    source: r.source as Lead['source'],
+    interest: r.interest as Lead['interest'],
+    minPrice: r.minPrice ?? undefined,
+    maxPrice: r.maxPrice ?? undefined,
     status: r.status as Lead['status'],
-    imovelInteresseId: r.imovelInteresseId ?? undefined,
-    observacoes: r.observacoes ?? undefined,
-    criadoEm: r.criadoEm,
+    propertyId: r.propertyId ?? undefined,
+    notes: r.notes ?? undefined,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
   }
 }
 
-function toImovel(r: ImovelRow): Imovel {
-  let fotos: string[] = []
+function toProperty(r: PropertyRow): Property {
+  let photos: string[] = []
   try {
-    fotos = JSON.parse(r.fotos ?? '[]') as string[]
+    photos = JSON.parse(r.photos ?? '[]') as string[]
   } catch {
-    fotos = []
+    photos = []
   }
   return {
     id: r.id,
-    codigo: r.codigo,
-    tipo: r.tipo as Imovel['tipo'],
-    finalidade: r.finalidade as Imovel['finalidade'],
-    valor: r.valor,
-    dormitorios: r.dormitorios,
-    banheiros: r.banheiros,
-    vagas: r.vagas,
-    metragem: r.metragem,
-    areaTerreno: r.areaTerreno ?? undefined,
-    bairro: r.bairro,
-    cidade: r.cidade,
-    uf: r.uf,
-    cep: r.cep ?? undefined,
-    financiamento: r.financiamento === 1,
-    permuta: r.permuta === 1,
-    status: r.status as Imovel['status'],
-    descricao: r.descricao ?? undefined,
-    fotos,
-    proprietarioId: r.proprietarioId ?? undefined,
-    criadoEm: r.criadoEm,
-  }
-}
-
-function toNegociacao(r: NegociacaoRow): Negociacao {
-  return {
-    id: r.id,
-    leadId: r.leadId,
-    imovelId: r.imovelId,
-    etapa: r.etapa as Negociacao['etapa'],
-    valor: r.valor,
-    observacoes: r.observacoes ?? undefined,
-    criadoEm: r.criadoEm,
-    atualizadoEm: r.atualizadoEm,
+    code: r.code,
+    type: r.type as Property['type'],
+    purpose: r.purpose as Property['purpose'],
+    price: r.price,
+    bedrooms: r.bedrooms,
+    bathrooms: r.bathrooms,
+    parkingSpaces: r.parkingSpaces,
+    area: r.area,
+    landArea: r.landArea ?? undefined,
+    neighborhood: r.neighborhood,
+    city: r.city,
+    state: r.state,
+    zipCode: r.zipCode ?? undefined,
+    financing: r.financing === 1,
+    exchange: r.exchange === 1,
+    status: r.status as Property['status'],
+    description: r.description ?? undefined,
+    photos,
+    ownerId: r.ownerId ?? undefined,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
   }
 }
 
-function toVisita(r: VisitaRow): Visita {
+function toDeal(r: DealRow): Deal {
   return {
     id: r.id,
     leadId: r.leadId,
-    imovelId: r.imovelId,
-    dataHora: r.dataHora,
-    status: r.status as Visita['status'],
-    observacoes: r.observacoes ?? undefined,
-    criadoEm: r.criadoEm,
+    propertyId: r.propertyId,
+    stage: r.stage as Deal['stage'],
+    value: r.value,
+    notes: r.notes ?? undefined,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  }
+}
+
+function toVisit(r: VisitRow): Visit {
+  return {
+    id: r.id,
+    leadId: r.leadId,
+    propertyId: r.propertyId,
+    scheduledAt: r.scheduledAt,
+    status: r.status as Visit['status'],
+    notes: r.notes ?? undefined,
+    createdAt: r.createdAt,
   }
 }
 
@@ -204,267 +236,267 @@ export function nowIso(): string {
 // Leads
 // ---------------------------------------------------------------------------
 
-export async function listarLeads(
+export async function listLeads(
   db: Db,
-  filtros: { status?: string; origem?: string; busca?: string },
+  filters: { status?: string; source?: string; search?: string },
 ): Promise<Lead[]> {
-  const conds = []
-  if (filtros.status) conds.push(eq(schema.leads.status, filtros.status))
-  if (filtros.origem) conds.push(eq(schema.leads.origem, filtros.origem))
+  const conditions = []
+  if (filters.status) conditions.push(eq(schema.leads.status, filters.status))
+  if (filters.source) conditions.push(eq(schema.leads.source, filters.source))
   const rows = await db
     .select()
     .from(schema.leads)
-    .where(conds.length ? and(...conds) : undefined)
-    .orderBy(desc(schema.leads.criadoEm))
+    .where(conditions.length ? and(...conditions) : undefined)
+    .orderBy(desc(schema.leads.createdAt))
   let items = rows.map(toLead)
-  if (filtros.busca) {
-    const termo = filtros.busca.toLowerCase()
-    items = items.filter((l) => l.nome.toLowerCase().includes(termo) || l.telefone.includes(termo))
+  if (filters.search) {
+    const term = filters.search.toLowerCase()
+    items = items.filter((l) => l.name.toLowerCase().includes(term) || l.phone.includes(term))
   }
   return items
 }
 
-export async function buscarLead(db: Db, id: string): Promise<Lead | null> {
+export async function findLead(db: Db, id: string): Promise<Lead | null> {
   const rows = await db.select().from(schema.leads).where(eq(schema.leads.id, id)).limit(1)
   return rows[0] ? toLead(rows[0]) : null
 }
 
-export async function criarLead(db: Db, input: LeadInput): Promise<Lead> {
-  const lead: Lead = { ...input, id: newId('lead'), criadoEm: nowIso() }
+export async function createLead(db: Db, input: LeadInput): Promise<Lead> {
+  const now = nowIso()
+  const lead: Lead = { ...input, id: newId('lead'), createdAt: now, updatedAt: now }
   await db.insert(schema.leads).values({
     id: lead.id,
-    nome: lead.nome,
-    telefone: lead.telefone,
+    name: lead.name,
+    phone: lead.phone,
     email: lead.email ?? null,
-    origem: lead.origem,
-    interesse: lead.interesse,
-    faixaValorMin: lead.faixaValorMin ?? null,
-    faixaValorMax: lead.faixaValorMax ?? null,
+    source: lead.source,
+    interest: lead.interest,
+    minPrice: lead.minPrice ?? null,
+    maxPrice: lead.maxPrice ?? null,
     status: lead.status,
-    imovelInteresseId: lead.imovelInteresseId ?? null,
-    observacoes: lead.observacoes ?? null,
-    criadoEm: lead.criadoEm,
+    propertyId: lead.propertyId ?? null,
+    notes: lead.notes ?? null,
+    createdAt: lead.createdAt,
+    updatedAt: lead.updatedAt,
   })
   return lead
 }
 
-export async function atualizarLead(db: Db, id: string, patch: Partial<LeadInput>): Promise<Lead | null> {
-  const atual = await buscarLead(db, id)
-  if (!atual) return null
+export async function updateLead(db: Db, id: string, patch: Partial<LeadInput>): Promise<Lead | null> {
+  const current = await findLead(db, id)
+  if (!current) return null
   await db
     .update(schema.leads)
     .set({
-      nome: patch.nome ?? atual.nome,
-      telefone: patch.telefone ?? atual.telefone,
-      email: patch.email !== undefined ? (patch.email ?? null) : (atual.email ?? null),
-      origem: patch.origem ?? atual.origem,
-      interesse: patch.interesse ?? atual.interesse,
-      faixaValorMin: patch.faixaValorMin !== undefined ? (patch.faixaValorMin ?? null) : (atual.faixaValorMin ?? null),
-      faixaValorMax: patch.faixaValorMax !== undefined ? (patch.faixaValorMax ?? null) : (atual.faixaValorMax ?? null),
-      status: patch.status ?? atual.status,
-      imovelInteresseId:
-        patch.imovelInteresseId !== undefined ? (patch.imovelInteresseId ?? null) : (atual.imovelInteresseId ?? null),
-      observacoes: patch.observacoes !== undefined ? (patch.observacoes ?? null) : (atual.observacoes ?? null),
+      name: patch.name ?? current.name,
+      phone: patch.phone ?? current.phone,
+      email: patch.email !== undefined ? (patch.email ?? null) : (current.email ?? null),
+      source: patch.source ?? current.source,
+      interest: patch.interest ?? current.interest,
+      minPrice: patch.minPrice !== undefined ? (patch.minPrice ?? null) : (current.minPrice ?? null),
+      maxPrice: patch.maxPrice !== undefined ? (patch.maxPrice ?? null) : (current.maxPrice ?? null),
+      status: patch.status ?? current.status,
+      propertyId: patch.propertyId !== undefined ? (patch.propertyId ?? null) : (current.propertyId ?? null),
+      notes: patch.notes !== undefined ? (patch.notes ?? null) : (current.notes ?? null),
+      updatedAt: nowIso(),
     })
     .where(eq(schema.leads.id, id))
-  return buscarLead(db, id)
+  return findLead(db, id)
 }
 
-export async function removerLead(db: Db, id: string): Promise<boolean> {
-  const atual = await buscarLead(db, id)
-  if (!atual) return false
+export async function removeLead(db: Db, id: string): Promise<boolean> {
+  const current = await findLead(db, id)
+  if (!current) return false
   await db.delete(schema.leads).where(eq(schema.leads.id, id))
   return true
 }
 
 // ---------------------------------------------------------------------------
-// Imóveis
+// Properties
 // ---------------------------------------------------------------------------
 
-export async function listarImoveis(
+export async function listProperties(
   db: Db,
-  filtros: { finalidade?: string; tipo?: string; status?: string },
-): Promise<Imovel[]> {
-  const conds = []
-  if (filtros.finalidade) conds.push(eq(schema.imoveis.finalidade, filtros.finalidade))
-  if (filtros.tipo) conds.push(eq(schema.imoveis.tipo, filtros.tipo))
-  if (filtros.status) conds.push(eq(schema.imoveis.status, filtros.status))
+  filters: { purpose?: string; type?: string; status?: string },
+): Promise<Property[]> {
+  const conditions = []
+  if (filters.purpose) conditions.push(eq(schema.properties.purpose, filters.purpose))
+  if (filters.type) conditions.push(eq(schema.properties.type, filters.type))
+  if (filters.status) conditions.push(eq(schema.properties.status, filters.status))
   const rows = await db
     .select()
-    .from(schema.imoveis)
-    .where(conds.length ? and(...conds) : undefined)
-    .orderBy(desc(schema.imoveis.criadoEm))
-  return rows.map(toImovel)
+    .from(schema.properties)
+    .where(conditions.length ? and(...conditions) : undefined)
+    .orderBy(desc(schema.properties.createdAt))
+  return rows.map(toProperty)
 }
 
-export async function buscarImovel(db: Db, id: string): Promise<Imovel | null> {
-  const rows = await db.select().from(schema.imoveis).where(eq(schema.imoveis.id, id)).limit(1)
-  return rows[0] ? toImovel(rows[0]) : null
+export async function findProperty(db: Db, id: string): Promise<Property | null> {
+  const rows = await db.select().from(schema.properties).where(eq(schema.properties.id, id)).limit(1)
+  return rows[0] ? toProperty(rows[0]) : null
 }
 
-export async function criarImovel(db: Db, input: ImovelInput): Promise<Imovel> {
-  const imovel: Imovel = { ...input, id: newId('imov'), criadoEm: nowIso() }
-  await db.insert(schema.imoveis).values({
-    id: imovel.id,
-    codigo: imovel.codigo,
-    tipo: imovel.tipo,
-    finalidade: imovel.finalidade,
-    valor: imovel.valor,
-    dormitorios: imovel.dormitorios,
-    banheiros: imovel.banheiros,
-    vagas: imovel.vagas,
-    metragem: imovel.metragem,
-    areaTerreno: imovel.areaTerreno ?? null,
-    bairro: imovel.bairro,
-    cidade: imovel.cidade,
-    uf: imovel.uf,
-    cep: imovel.cep ?? null,
-    financiamento: imovel.financiamento ? 1 : 0,
-    permuta: imovel.permuta ? 1 : 0,
-    status: imovel.status,
-    descricao: imovel.descricao ?? null,
-    fotos: JSON.stringify(imovel.fotos ?? []),
-    proprietarioId: imovel.proprietarioId ?? null,
-    criadoEm: imovel.criadoEm,
+export async function createProperty(db: Db, input: PropertyInput): Promise<Property> {
+  const now = nowIso()
+  const property: Property = { ...input, id: newId('prop'), createdAt: now, updatedAt: now }
+  await db.insert(schema.properties).values({
+    id: property.id,
+    code: property.code,
+    type: property.type,
+    purpose: property.purpose,
+    price: property.price,
+    bedrooms: property.bedrooms,
+    bathrooms: property.bathrooms,
+    parkingSpaces: property.parkingSpaces,
+    area: property.area,
+    landArea: property.landArea ?? null,
+    neighborhood: property.neighborhood,
+    city: property.city,
+    state: property.state,
+    zipCode: property.zipCode ?? null,
+    financing: property.financing ? 1 : 0,
+    exchange: property.exchange ? 1 : 0,
+    status: property.status,
+    description: property.description ?? null,
+    photos: JSON.stringify(property.photos ?? []),
+    ownerId: property.ownerId ?? null,
+    createdAt: property.createdAt,
+    updatedAt: property.updatedAt,
   })
-  return imovel
+  return property
 }
 
-export async function atualizarImovel(db: Db, id: string, patch: Partial<ImovelInput>): Promise<Imovel | null> {
-  const atual = await buscarImovel(db, id)
-  if (!atual) return null
+export async function updateProperty(db: Db, id: string, patch: Partial<PropertyInput>): Promise<Property | null> {
+  const current = await findProperty(db, id)
+  if (!current) return null
   await db
-    .update(schema.imoveis)
+    .update(schema.properties)
     .set({
-      codigo: patch.codigo ?? atual.codigo,
-      tipo: patch.tipo ?? atual.tipo,
-      finalidade: patch.finalidade ?? atual.finalidade,
-      valor: patch.valor ?? atual.valor,
-      dormitorios: patch.dormitorios ?? atual.dormitorios,
-      banheiros: patch.banheiros ?? atual.banheiros,
-      vagas: patch.vagas ?? atual.vagas,
-      metragem: patch.metragem ?? atual.metragem,
-      areaTerreno: patch.areaTerreno !== undefined ? (patch.areaTerreno ?? null) : (atual.areaTerreno ?? null),
-      bairro: patch.bairro ?? atual.bairro,
-      cidade: patch.cidade ?? atual.cidade,
-      uf: patch.uf ?? atual.uf,
-      cep: patch.cep !== undefined ? (patch.cep ?? null) : (atual.cep ?? null),
-      financiamento: patch.financiamento !== undefined ? (patch.financiamento ? 1 : 0) : (atual.financiamento ? 1 : 0),
-      permuta: patch.permuta !== undefined ? (patch.permuta ? 1 : 0) : (atual.permuta ? 1 : 0),
-      status: patch.status ?? atual.status,
-      descricao: patch.descricao !== undefined ? (patch.descricao ?? null) : (atual.descricao ?? null),
-      fotos: patch.fotos !== undefined ? JSON.stringify(patch.fotos) : JSON.stringify(atual.fotos ?? []),
-      proprietarioId:
-        patch.proprietarioId !== undefined ? (patch.proprietarioId ?? null) : (atual.proprietarioId ?? null),
+      code: patch.code ?? current.code,
+      type: patch.type ?? current.type,
+      purpose: patch.purpose ?? current.purpose,
+      price: patch.price ?? current.price,
+      bedrooms: patch.bedrooms ?? current.bedrooms,
+      bathrooms: patch.bathrooms ?? current.bathrooms,
+      parkingSpaces: patch.parkingSpaces ?? current.parkingSpaces,
+      area: patch.area ?? current.area,
+      landArea: patch.landArea !== undefined ? (patch.landArea ?? null) : (current.landArea ?? null),
+      neighborhood: patch.neighborhood ?? current.neighborhood,
+      city: patch.city ?? current.city,
+      state: patch.state ?? current.state,
+      zipCode: patch.zipCode !== undefined ? (patch.zipCode ?? null) : (current.zipCode ?? null),
+      financing: patch.financing !== undefined ? (patch.financing ? 1 : 0) : (current.financing ? 1 : 0),
+      exchange: patch.exchange !== undefined ? (patch.exchange ? 1 : 0) : (current.exchange ? 1 : 0),
+      status: patch.status ?? current.status,
+      description: patch.description !== undefined ? (patch.description ?? null) : (current.description ?? null),
+      photos: patch.photos !== undefined ? JSON.stringify(patch.photos) : JSON.stringify(current.photos ?? []),
+      ownerId: patch.ownerId !== undefined ? (patch.ownerId ?? null) : (current.ownerId ?? null),
+      updatedAt: nowIso(),
     })
-    .where(eq(schema.imoveis.id, id))
-  return buscarImovel(db, id)
+    .where(eq(schema.properties.id, id))
+  return findProperty(db, id)
 }
 
-export async function removerImovel(db: Db, id: string): Promise<boolean> {
-  const atual = await buscarImovel(db, id)
-  if (!atual) return false
-  await db.delete(schema.imoveis).where(eq(schema.imoveis.id, id))
+export async function removeProperty(db: Db, id: string): Promise<boolean> {
+  const current = await findProperty(db, id)
+  if (!current) return false
+  await db.delete(schema.properties).where(eq(schema.properties.id, id))
   return true
 }
 
 // ---------------------------------------------------------------------------
-// Negociações (funil)
+// Deals (funnel)
 // ---------------------------------------------------------------------------
 
-export async function listarNegociacoes(db: Db, etapa?: string): Promise<Negociacao[]> {
-  const rows = etapa
+export async function listDeals(db: Db, stage?: string): Promise<Deal[]> {
+  const rows = stage
     ? await db
         .select()
-        .from(schema.negociacoes)
-        .where(eq(schema.negociacoes.etapa, etapa))
-        .orderBy(desc(schema.negociacoes.atualizadoEm))
-    : await db.select().from(schema.negociacoes).orderBy(desc(schema.negociacoes.atualizadoEm))
-  return rows.map(toNegociacao)
+        .from(schema.deals)
+        .where(eq(schema.deals.stage, stage))
+        .orderBy(desc(schema.deals.updatedAt))
+    : await db.select().from(schema.deals).orderBy(desc(schema.deals.updatedAt))
+  return rows.map(toDeal)
 }
 
-export async function criarNegociacao(db: Db, input: NegociacaoInput): Promise<Negociacao> {
-  const agora = nowIso()
-  const neg: Negociacao = { ...input, id: newId('neg'), criadoEm: agora, atualizadoEm: agora }
-  await db.insert(schema.negociacoes).values({
-    id: neg.id,
-    leadId: neg.leadId,
-    imovelId: neg.imovelId,
-    etapa: neg.etapa,
-    valor: neg.valor,
-    observacoes: neg.observacoes ?? null,
-    criadoEm: neg.criadoEm,
-    atualizadoEm: neg.atualizadoEm,
+export async function createDeal(db: Db, input: DealInput): Promise<Deal> {
+  const now = nowIso()
+  const deal: Deal = { ...input, id: newId('deal'), createdAt: now, updatedAt: now }
+  await db.insert(schema.deals).values({
+    id: deal.id,
+    leadId: deal.leadId,
+    propertyId: deal.propertyId,
+    stage: deal.stage,
+    value: deal.value,
+    notes: deal.notes ?? null,
+    createdAt: deal.createdAt,
+    updatedAt: deal.updatedAt,
   })
-  return neg
+  return deal
 }
 
-export async function atualizarNegociacao(
-  db: Db,
-  id: string,
-  patch: Partial<NegociacaoInput>,
-): Promise<Negociacao | null> {
-  const rows = await db.select().from(schema.negociacoes).where(eq(schema.negociacoes.id, id)).limit(1)
+export async function updateDeal(db: Db, id: string, patch: Partial<DealInput>): Promise<Deal | null> {
+  const rows = await db.select().from(schema.deals).where(eq(schema.deals.id, id)).limit(1)
   if (!rows[0]) return null
-  const atual = toNegociacao(rows[0])
+  const current = toDeal(rows[0])
   await db
-    .update(schema.negociacoes)
+    .update(schema.deals)
     .set({
-      leadId: patch.leadId ?? atual.leadId,
-      imovelId: patch.imovelId ?? atual.imovelId,
-      etapa: patch.etapa ?? atual.etapa,
-      valor: patch.valor ?? atual.valor,
-      observacoes: patch.observacoes !== undefined ? (patch.observacoes ?? null) : (atual.observacoes ?? null),
-      atualizadoEm: nowIso(),
+      leadId: patch.leadId ?? current.leadId,
+      propertyId: patch.propertyId ?? current.propertyId,
+      stage: patch.stage ?? current.stage,
+      value: patch.value ?? current.value,
+      notes: patch.notes !== undefined ? (patch.notes ?? null) : (current.notes ?? null),
+      updatedAt: nowIso(),
     })
-    .where(eq(schema.negociacoes.id, id))
-  const depois = await db.select().from(schema.negociacoes).where(eq(schema.negociacoes.id, id)).limit(1)
-  return depois[0] ? toNegociacao(depois[0]) : null
+    .where(eq(schema.deals.id, id))
+  const after = await db.select().from(schema.deals).where(eq(schema.deals.id, id)).limit(1)
+  return after[0] ? toDeal(after[0]) : null
 }
 
 // ---------------------------------------------------------------------------
-// Visitas
+// Visits
 // ---------------------------------------------------------------------------
 
-export async function listarVisitas(db: Db, status?: string): Promise<Visita[]> {
+export async function listVisits(db: Db, status?: string): Promise<Visit[]> {
   const rows = status
     ? await db
         .select()
-        .from(schema.visitas)
-        .where(eq(schema.visitas.status, status))
-        .orderBy(desc(schema.visitas.dataHora))
-    : await db.select().from(schema.visitas).orderBy(desc(schema.visitas.dataHora))
-  return rows.map(toVisita)
+        .from(schema.visits)
+        .where(eq(schema.visits.status, status))
+        .orderBy(desc(schema.visits.scheduledAt))
+    : await db.select().from(schema.visits).orderBy(desc(schema.visits.scheduledAt))
+  return rows.map(toVisit)
 }
 
-export async function criarVisita(db: Db, input: VisitaInput): Promise<Visita> {
-  const visita: Visita = { ...input, id: newId('vis'), criadoEm: nowIso() }
-  await db.insert(schema.visitas).values({
-    id: visita.id,
-    leadId: visita.leadId,
-    imovelId: visita.imovelId,
-    dataHora: visita.dataHora,
-    status: visita.status,
-    observacoes: visita.observacoes ?? null,
-    criadoEm: visita.criadoEm,
+export async function createVisit(db: Db, input: VisitInput): Promise<Visit> {
+  const visit: Visit = { ...input, id: newId('vis'), createdAt: nowIso() }
+  await db.insert(schema.visits).values({
+    id: visit.id,
+    leadId: visit.leadId,
+    propertyId: visit.propertyId,
+    scheduledAt: visit.scheduledAt,
+    status: visit.status,
+    notes: visit.notes ?? null,
+    createdAt: visit.createdAt,
   })
-  return visita
+  return visit
 }
 
-export async function atualizarVisita(db: Db, id: string, patch: Partial<VisitaInput>): Promise<Visita | null> {
-  const rows = await db.select().from(schema.visitas).where(eq(schema.visitas.id, id)).limit(1)
+export async function updateVisit(db: Db, id: string, patch: Partial<VisitInput>): Promise<Visit | null> {
+  const rows = await db.select().from(schema.visits).where(eq(schema.visits.id, id)).limit(1)
   if (!rows[0]) return null
-  const atual = toVisita(rows[0])
+  const current = toVisit(rows[0])
   await db
-    .update(schema.visitas)
+    .update(schema.visits)
     .set({
-      leadId: patch.leadId ?? atual.leadId,
-      imovelId: patch.imovelId ?? atual.imovelId,
-      dataHora: patch.dataHora ?? atual.dataHora,
-      status: patch.status ?? atual.status,
-      observacoes: patch.observacoes !== undefined ? (patch.observacoes ?? null) : (atual.observacoes ?? null),
+      leadId: patch.leadId ?? current.leadId,
+      propertyId: patch.propertyId ?? current.propertyId,
+      scheduledAt: patch.scheduledAt ?? current.scheduledAt,
+      status: patch.status ?? current.status,
+      notes: patch.notes !== undefined ? (patch.notes ?? null) : (current.notes ?? null),
     })
-    .where(eq(schema.visitas.id, id))
-  const depois = await db.select().from(schema.visitas).where(eq(schema.visitas.id, id)).limit(1)
-  return depois[0] ? toVisita(depois[0]) : null
+    .where(eq(schema.visits.id, id))
+  const after = await db.select().from(schema.visits).where(eq(schema.visits.id, id)).limit(1)
+  return after[0] ? toVisit(after[0]) : null
 }

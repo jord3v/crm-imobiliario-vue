@@ -1,342 +1,385 @@
 import { z } from 'zod'
 
 // ---------------------------------------------------------------------------
-// Enums / constantes partilhadas entre o front (Vue) e o back (Hono)
+// Shared enums / constants — used by the Vue front and the Hono API.
+// Identifiers are English; UI labels stay in pt-BR (see *_LABEL maps).
+// Stored enum values are English too (e.g. lead status 'new', not 'novo').
 // ---------------------------------------------------------------------------
 
-export const ORIGENS_LEAD = ['WhatsApp', 'Instagram', 'Indicação', 'Portal', 'Site'] as const
-export type OrigemLead = (typeof ORIGENS_LEAD)[number]
+export const LEAD_SOURCES = ['WhatsApp', 'Instagram', 'Indicação', 'Portal', 'Site'] as const
+export type LeadSource = (typeof LEAD_SOURCES)[number]
 
-export const INTERESSES = ['compra', 'aluguel'] as const
-export type Interesse = (typeof INTERESSES)[number]
+export const LEAD_INTERESTS = ['buy', 'rent'] as const
+export type LeadInterest = (typeof LEAD_INTERESTS)[number]
 
-export const STATUS_LEAD = ['novo', 'em_atendimento', 'visita', 'proposta', 'fechado', 'perdido'] as const
-export type StatusLead = (typeof STATUS_LEAD)[number]
-
-export const STATUS_LEAD_LABEL: Record<StatusLead, string> = {
-  novo: 'Novo',
-  em_atendimento: 'Em atendimento',
-  visita: 'Visita',
-  proposta: 'Proposta',
-  fechado: 'Fechado',
-  perdido: 'Perdido',
+export const LEAD_INTEREST_LABEL: Record<LeadInterest, string> = {
+  buy: 'Compra',
+  rent: 'Aluguel',
 }
 
-export const TIPOS_IMOVEL = ['apartamento', 'casa', 'comercial', 'terreno'] as const
-export type TipoImovel = (typeof TIPOS_IMOVEL)[number]
+export const LEAD_STATUSES = ['new', 'in_progress', 'visit', 'proposal', 'closed', 'lost'] as const
+export type LeadStatus = (typeof LEAD_STATUSES)[number]
 
-export const TIPO_IMOVEL_LABEL: Record<TipoImovel, string> = {
-  apartamento: 'Apartamento',
-  casa: 'Casa',
-  comercial: 'Comercial',
-  terreno: 'Terreno',
+export const LEAD_STATUS_LABEL: Record<LeadStatus, string> = {
+  new: 'Novo',
+  in_progress: 'Em atendimento',
+  visit: 'Visita',
+  proposal: 'Proposta',
+  closed: 'Fechado',
+  lost: 'Perdido',
 }
 
-export const FINALIDADES = ['venda', 'locacao', 'temporada'] as const
-export type Finalidade = (typeof FINALIDADES)[number]
+export const PROPERTY_TYPES = ['apartment', 'house', 'commercial', 'land'] as const
+export type PropertyType = (typeof PROPERTY_TYPES)[number]
 
-export const FINALIDADE_LABEL: Record<Finalidade, string> = {
-  venda: 'Venda',
-  locacao: 'Locação',
-  temporada: 'Temporada',
+export const PROPERTY_TYPE_LABEL: Record<PropertyType, string> = {
+  apartment: 'Apartamento',
+  house: 'Casa',
+  commercial: 'Comercial',
+  land: 'Terreno',
 }
 
-export const STATUS_IMOVEL = ['disponivel', 'reservado', 'vendido', 'alugado'] as const
-export type StatusImovel = (typeof STATUS_IMOVEL)[number]
+export const PROPERTY_PURPOSES = ['sale', 'rent', 'seasonal'] as const
+export type PropertyPurpose = (typeof PROPERTY_PURPOSES)[number]
 
-export const STATUS_IMOVEL_LABEL: Record<StatusImovel, string> = {
-  disponivel: 'Disponível',
-  reservado: 'Reservado',
-  vendido: 'Vendido',
-  alugado: 'Alugado',
+export const PROPERTY_PURPOSE_LABEL: Record<PropertyPurpose, string> = {
+  sale: 'Venda',
+  rent: 'Locação',
+  seasonal: 'Temporada',
 }
 
-/** Etapas do funil de negociação. O Kanban tem 7 colunas: a última coluna
- *  ("Fechado / Perdido") agrupa as etapas `fechado` e `perdido`. */
-export const ETAPAS_FUNIL = [
-  'novo',
-  'contato',
-  'visita_agendada',
-  'visita_realizada',
-  'proposta',
-  'negociacao',
-  'fechado',
-  'perdido',
+export const PROPERTY_STATUSES = ['available', 'reserved', 'sold', 'rented'] as const
+export type PropertyStatus = (typeof PROPERTY_STATUSES)[number]
+
+export const PROPERTY_STATUS_LABEL: Record<PropertyStatus, string> = {
+  available: 'Disponível',
+  reserved: 'Reservado',
+  sold: 'Vendido',
+  rented: 'Alugado',
+}
+
+/** Deal funnel stages. The Kanban has 7 columns: the last one ("Closed /
+ *  Lost") groups the `closed` and `lost` stages. */
+export const DEAL_STAGES = [
+  'new',
+  'contact',
+  'visit_scheduled',
+  'visit_done',
+  'proposal',
+  'negotiating',
+  'closed',
+  'lost',
 ] as const
-export type EtapaFunil = (typeof ETAPAS_FUNIL)[number]
+export type DealStage = (typeof DEAL_STAGES)[number]
 
-export const ETAPA_FUNIL_LABEL: Record<EtapaFunil, string> = {
-  novo: 'Novo lead',
-  contato: 'Primeiro contato',
-  visita_agendada: 'Visita agendada',
-  visita_realizada: 'Visita realizada',
-  proposta: 'Proposta enviada',
-  negociacao: 'Em negociação',
-  fechado: 'Fechado',
-  perdido: 'Perdido',
+export const DEAL_STAGE_LABEL: Record<DealStage, string> = {
+  new: 'Novo lead',
+  contact: 'Primeiro contato',
+  visit_scheduled: 'Visita agendada',
+  visit_done: 'Visita realizada',
+  proposal: 'Proposta enviada',
+  negotiating: 'Em negociação',
+  closed: 'Fechado',
+  lost: 'Perdido',
 }
 
-/** Colunas do Kanban (7). Cada coluna lista as etapas indicadas em `etapas`. */
-export const FUNIL_COLUNAS: { id: string; titulo: string; etapas: EtapaFunil[] }[] = [
-  { id: 'novo', titulo: 'Novo lead', etapas: ['novo'] },
-  { id: 'contato', titulo: 'Primeiro contato', etapas: ['contato'] },
-  { id: 'visita_agendada', titulo: 'Visita agendada', etapas: ['visita_agendada'] },
-  { id: 'visita_realizada', titulo: 'Visita realizada', etapas: ['visita_realizada'] },
-  { id: 'proposta', titulo: 'Proposta enviada', etapas: ['proposta'] },
-  { id: 'negociacao', titulo: 'Em negociação', etapas: ['negociacao'] },
-  { id: 'fechado_perdido', titulo: 'Fechado / Perdido', etapas: ['fechado', 'perdido'] },
+/** Kanban columns (7). Each column lists the stages it shows. */
+export const FUNNEL_COLUMNS: { id: string; title: string; stages: DealStage[] }[] = [
+  { id: 'new', title: 'Novo lead', stages: ['new'] },
+  { id: 'contact', title: 'Primeiro contato', stages: ['contact'] },
+  { id: 'visit_scheduled', title: 'Visita agendada', stages: ['visit_scheduled'] },
+  { id: 'visit_done', title: 'Visita realizada', stages: ['visit_done'] },
+  { id: 'proposal', title: 'Proposta enviada', stages: ['proposal'] },
+  { id: 'negotiating', title: 'Em negociação', stages: ['negotiating'] },
+  { id: 'closed_lost', title: 'Fechado / Perdido', stages: ['closed', 'lost'] },
 ]
 
-export const STATUS_VISITA = ['agendada', 'realizada', 'cancelada'] as const
-export type StatusVisita = (typeof STATUS_VISITA)[number]
+export const VISIT_STATUSES = ['scheduled', 'done', 'cancelled'] as const
+export type VisitStatus = (typeof VISIT_STATUSES)[number]
 
-export const STATUS_VISITA_LABEL: Record<StatusVisita, string> = {
-  agendada: 'Agendada',
-  realizada: 'Realizada',
-  cancelada: 'Cancelada',
+export const VISIT_STATUS_LABEL: Record<VisitStatus, string> = {
+  scheduled: 'Agendada',
+  done: 'Realizada',
+  cancelled: 'Cancelada',
 }
 
 // ---------------------------------------------------------------------------
-// Schemas Zod (validação única: usada pela API Hono e reaproveitada no front)
+// Zod schemas — single source of validation, used by the Hono API and
+// reused by the front. All input schemas are `.strict()` (unknown fields
+// are rejected), strings are trimmed, e-mails are lowercased, and every
+// field has a size bound so oversized payloads never reach the database.
 // ---------------------------------------------------------------------------
 
+const MAX_PRICE = 1_000_000_000
+const MAX_AREA = 1_000_000
+
+const idField = z.string().trim().min(1).max(64)
+const nameField = z.string().trim().min(2, 'Informe o nome').max(120)
+const emailField = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(254)
+  .email('E-mail inválido')
+const optionalEmailField = z.union([emailField, z.literal('')]).optional()
+const notesField = z.string().trim().max(2000).optional()
+const passwordField = z.string().min(8, 'A senha precisa ter ao menos 8 caracteres').max(128)
+
 export const leadSchema = z.object({
-  id: z.string(),
-  nome: z.string().min(2, 'Informe o nome do lead'),
-  telefone: z.string().min(10, 'Informe um telefone/WhatsApp válido'),
-  email: z.string().email('E-mail inválido').optional().or(z.literal('')),
-  origem: z.enum(ORIGENS_LEAD),
-  interesse: z.enum(INTERESSES),
-  faixaValorMin: z.number().nonnegative().optional(),
-  faixaValorMax: z.number().nonnegative().optional(),
-  status: z.enum(STATUS_LEAD),
-  imovelInteresseId: z.string().optional(),
-  observacoes: z.string().optional(),
-  criadoEm: z.string(),
+  id: idField,
+  name: nameField,
+  phone: z.string().trim().min(8, 'Informe um telefone/WhatsApp válido').max(20),
+  email: optionalEmailField,
+  source: z.enum(LEAD_SOURCES),
+  interest: z.enum(LEAD_INTERESTS),
+  minPrice: z.number().nonnegative().max(MAX_PRICE).optional(),
+  maxPrice: z.number().nonnegative().max(MAX_PRICE).optional(),
+  status: z.enum(LEAD_STATUSES),
+  propertyId: idField.optional(),
+  notes: notesField,
+  createdAt: z.string(),
+  updatedAt: z.string(),
 })
 
-export const leadInputSchema = leadSchema.omit({ id: true, criadoEm: true })
+export const leadInputSchema = leadSchema.omit({ id: true, createdAt: true, updatedAt: true }).strict()
 export type Lead = z.infer<typeof leadSchema>
 export type LeadInput = z.infer<typeof leadInputSchema>
 
-/** Cliente = lead convertido (venda/aluguel fechado), com dados cadastrais. */
-export const clienteSchema = leadSchema.extend({
-  documento: z.string().optional(),
-  endereco: z.string().optional(),
-  convertidoEm: z.string().optional(),
+/** Client = converted lead (closed sale/rental), with registration data. */
+export const clientSchema = leadSchema.extend({
+  document: z.string().trim().max(20).optional(),
+  address: z.string().trim().max(200).optional(),
+  convertedAt: z.string().optional(),
 })
-export type Cliente = z.infer<typeof clienteSchema>
+export type Client = z.infer<typeof clientSchema>
 
-export const imovelSchema = z.object({
-  id: z.string(),
-  codigo: z.string().min(1, 'Informe o código do imóvel (ex.: AP01)'),
-  tipo: z.enum(TIPOS_IMOVEL),
-  finalidade: z.enum(FINALIDADES),
-  valor: z.number().positive('Informe o valor'),
-  dormitorios: z.number().int().nonnegative(),
-  banheiros: z.number().int().nonnegative(),
-  vagas: z.number().int().nonnegative(),
-  metragem: z.number().positive('Informe a metragem (m²)'),
-  areaTerreno: z.number().positive().optional(),
-  bairro: z.string().min(1, 'Informe o bairro'),
-  cidade: z.string().min(1, 'Informe a cidade'),
-  uf: z.string().length(2),
-  cep: z.string().optional(),
-  financiamento: z.boolean(),
-  permuta: z.boolean().optional(),
-  status: z.enum(STATUS_IMOVEL),
-  descricao: z.string().optional(),
-  fotos: z.array(z.string()).default([]),
-  proprietarioId: z.string().optional(),
-  criadoEm: z.string(),
-})
-
-export const imovelInputSchema = imovelSchema.omit({ id: true, criadoEm: true })
-export type Imovel = z.infer<typeof imovelSchema>
-export type ImovelInput = z.infer<typeof imovelInputSchema>
-
-export const negociacaoSchema = z.object({
-  id: z.string(),
-  leadId: z.string(),
-  imovelId: z.string(),
-  etapa: z.enum(ETAPAS_FUNIL),
-  valor: z.number().positive(),
-  observacoes: z.string().optional(),
-  criadoEm: z.string(),
-  atualizadoEm: z.string(),
+export const propertySchema = z.object({
+  id: idField,
+  code: z.string().trim().min(1, 'Informe o código do imóvel (ex.: AP01)').max(20),
+  type: z.enum(PROPERTY_TYPES),
+  purpose: z.enum(PROPERTY_PURPOSES),
+  price: z.number().positive('Informe o valor').max(MAX_PRICE),
+  bedrooms: z.number().int().min(0).max(50),
+  bathrooms: z.number().int().min(0).max(50),
+  parkingSpaces: z.number().int().min(0).max(100),
+  area: z.number().positive('Informe a metragem (m²)').max(MAX_AREA),
+  landArea: z.number().positive().max(MAX_AREA).optional(),
+  neighborhood: z.string().trim().min(1, 'Informe o bairro').max(120),
+  city: z.string().trim().min(1, 'Informe a cidade').max(120),
+  state: z.string().trim().length(2).toUpperCase(),
+  zipCode: z.string().trim().max(10).optional(),
+  financing: z.boolean(),
+  exchange: z.boolean().optional(),
+  status: z.enum(PROPERTY_STATUSES),
+  description: z.string().trim().max(5000).optional(),
+  photos: z.array(z.string().trim().max(500)).max(20).default([]),
+  ownerId: idField.optional(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
 })
 
-export const negociacaoInputSchema = negociacaoSchema.omit({ id: true, criadoEm: true, atualizadoEm: true })
-export type Negociacao = z.infer<typeof negociacaoSchema>
-export type NegociacaoInput = z.infer<typeof negociacaoInputSchema>
+export const propertyInputSchema = propertySchema.omit({ id: true, createdAt: true, updatedAt: true }).strict()
+export type Property = z.infer<typeof propertySchema>
+export type PropertyInput = z.infer<typeof propertyInputSchema>
 
-export const visitaSchema = z.object({
-  id: z.string(),
-  leadId: z.string(),
-  imovelId: z.string(),
-  dataHora: z.string(), // ISO 8601
-  status: z.enum(STATUS_VISITA),
-  observacoes: z.string().optional(),
-  criadoEm: z.string(),
+export const dealSchema = z.object({
+  id: idField,
+  leadId: idField,
+  propertyId: idField,
+  stage: z.enum(DEAL_STAGES),
+  value: z.number().positive().max(MAX_PRICE),
+  notes: notesField,
+  createdAt: z.string(),
+  updatedAt: z.string(),
 })
 
-export const visitaInputSchema = visitaSchema.omit({ id: true, criadoEm: true })
-export type Visita = z.infer<typeof visitaSchema>
-export type VisitaInput = z.infer<typeof visitaInputSchema>
+export const dealInputSchema = dealSchema.omit({ id: true, createdAt: true, updatedAt: true }).strict()
+export type Deal = z.infer<typeof dealSchema>
+export type DealInput = z.infer<typeof dealInputSchema>
+
+export const visitSchema = z.object({
+  id: idField,
+  leadId: idField,
+  propertyId: idField,
+  scheduledAt: z.string().datetime({ offset: true }), // ISO 8601
+  status: z.enum(VISIT_STATUSES),
+  notes: notesField,
+  createdAt: z.string(),
+})
+
+export const visitInputSchema = visitSchema.omit({ id: true, createdAt: true }).strict()
+export type Visit = z.infer<typeof visitSchema>
+export type VisitInput = z.infer<typeof visitInputSchema>
 
 // ---------------------------------------------------------------------------
-// Usuários / autenticação
+// Users / authentication
 // ---------------------------------------------------------------------------
 
-export const PAPEIS_USUARIO = ['admin', 'corretor'] as const
-export type PapelUsuario = (typeof PAPEIS_USUARIO)[number]
+export const USER_ROLES = ['admin', 'agent'] as const
+export type UserRole = (typeof USER_ROLES)[number]
 
-export const PAPEL_USUARIO_LABEL: Record<PapelUsuario, string> = {
+export const USER_ROLE_LABEL: Record<UserRole, string> = {
   admin: 'Administrador',
-  corretor: 'Corretor',
+  agent: 'Corretor',
 }
 
-/** Usuário devolvido pela API — nunca inclui senha_hash. */
-export const usuarioSchema = z.object({
-  id: z.string(),
-  nome: z.string().min(2, 'Informe o nome'),
-  email: z.string().email('E-mail inválido'),
-  papel: z.enum(PAPEIS_USUARIO),
-  ativo: z.boolean(),
-  criadoEm: z.string(),
-  atualizadoEm: z.string(),
+/** User returned by the API — never includes password_hash. */
+export const userSchema = z.object({
+  id: idField,
+  name: nameField,
+  email: emailField,
+  role: z.enum(USER_ROLES),
+  active: z.boolean(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
 })
-export type Usuario = z.infer<typeof usuarioSchema>
+export type User = z.infer<typeof userSchema>
 
-/** Criação de usuário (só admin). A senha é transformada em hash PBKDF2 no servidor. */
-export const usuarioInputSchema = z.object({
-  nome: z.string().min(2, 'Informe o nome'),
-  email: z.string().email('E-mail inválido'),
-  senha: z.string().min(8, 'A senha precisa ter ao menos 8 caracteres'),
-  papel: z.enum(PAPEIS_USUARIO).default('corretor'),
-})
-export type UsuarioInput = z.infer<typeof usuarioInputSchema>
+/** User creation (admin only). The password is turned into a PBKDF2 hash on the server. */
+export const userInputSchema = z
+  .object({
+    name: nameField,
+    email: emailField,
+    password: passwordField,
+    role: z.enum(USER_ROLES).default('agent'),
+  })
+  .strict()
+export type UserInput = z.infer<typeof userInputSchema>
 
-export const loginSchema = z.object({
-  email: z.string().email('E-mail inválido'),
-  senha: z.string().min(1, 'Informe a senha'),
-})
+/** Admin-only user patch. */
+export const userPatchSchema = z
+  .object({
+    name: nameField.optional(),
+    role: z.enum(USER_ROLES).optional(),
+    active: z.boolean().optional(),
+  })
+  .strict()
+export type UserPatch = z.infer<typeof userPatchSchema>
+
+export const loginSchema = z
+  .object({
+    email: emailField,
+    password: z.string().min(1, 'Informe a senha').max(128),
+  })
+  .strict()
 export type LoginInput = z.infer<typeof loginSchema>
 
-/** Primeiro acesso: cria o administrador inicial. Só funciona quando não há usuários. */
-export const setupSchema = z.object({
-  nome: z.string().min(2, 'Informe o nome'),
-  email: z.string().email('E-mail inválido'),
-  senha: z.string().min(8, 'A senha precisa ter ao menos 8 caracteres'),
-})
+/** First access: creates the initial admin. Only works when no users exist. */
+export const setupSchema = z
+  .object({
+    name: nameField,
+    email: emailField,
+    password: passwordField,
+  })
+  .strict()
 export type SetupInput = z.infer<typeof setupSchema>
 
 export const authResponseSchema = z.object({
   token: z.string(),
-  usuario: usuarioSchema,
+  user: userSchema,
 })
 export type AuthResponse = z.infer<typeof authResponseSchema>
 
 // ---------------------------------------------------------------------------
-// Dados de demonstração (seed) — nomes fictícios, NÃO são dados reais.
-// Usados pelo front (Pinia) e pela API Hono, para a base nascer navegável.
+// Demo seed data — fictitious names, NOT real data.
+// Used by the front (Pinia) and the Hono API, so the base starts navigable.
 // ---------------------------------------------------------------------------
 
 export const seedLeads: Lead[] = [
   {
-    id: 'lead-01', nome: 'Mariana Souza', telefone: '(11) 98765-1010', email: 'mariana.souza@exemplo.com',
-    origem: 'WhatsApp', interesse: 'compra', faixaValorMin: 350000, faixaValorMax: 550000,
-    status: 'visita', imovelInteresseId: 'imov-01', observacoes: 'Procura apê com 2 quartos perto do metrô.',
-    criadoEm: '2026-12-01T10:00:00-03:00',
+    id: 'lead-01', name: 'Mariana Souza', phone: '(11) 98765-1010', email: 'mariana.souza@exemplo.com',
+    source: 'WhatsApp', interest: 'buy', minPrice: 350000, maxPrice: 550000,
+    status: 'visit', propertyId: 'imov-01', notes: 'Procura apê com 2 quartos perto do metrô.',
+    createdAt: '2026-12-01T10:00:00-03:00', updatedAt: '2026-12-01T10:00:00-03:00',
   },
   {
-    id: 'lead-02', nome: 'Carlos Almeida', telefone: '(11) 97654-2020', email: 'carlos.almeida@exemplo.com',
-    origem: 'Instagram', interesse: 'aluguel', faixaValorMin: 2500, faixaValorMax: 4000,
-    status: 'em_atendimento', imovelInteresseId: 'imov-03', observacoes: 'Precisa de vaga de garagem.',
-    criadoEm: '2026-12-02T14:30:00-03:00',
+    id: 'lead-02', name: 'Carlos Almeida', phone: '(11) 97654-2020', email: 'carlos.almeida@exemplo.com',
+    source: 'Instagram', interest: 'rent', minPrice: 2500, maxPrice: 4000,
+    status: 'in_progress', propertyId: 'imov-03', notes: 'Precisa de vaga de garagem.',
+    createdAt: '2026-12-02T14:30:00-03:00', updatedAt: '2026-12-02T14:30:00-03:00',
   },
   {
-    id: 'lead-03', nome: 'Fernanda Lima', telefone: '(21) 96543-3030', email: '',
-    origem: 'Indicação', interesse: 'compra', faixaValorMin: 600000, faixaValorMax: 900000,
-    status: 'proposta', imovelInteresseId: 'imov-02', observacoes: 'Indicada pela cliente Patrícia Ramos.',
-    criadoEm: '2026-11-28T09:15:00-03:00',
+    id: 'lead-03', name: 'Fernanda Lima', phone: '(21) 96543-3030', email: '',
+    source: 'Indicação', interest: 'buy', minPrice: 600000, maxPrice: 900000,
+    status: 'proposal', propertyId: 'imov-02', notes: 'Indicada pela cliente Patrícia Ramos.',
+    createdAt: '2026-11-28T09:15:00-03:00', updatedAt: '2026-11-28T09:15:00-03:00',
   },
   {
-    id: 'lead-04', nome: 'Rafael Torres', telefone: '(11) 95432-4040', email: 'rafael.torres@exemplo.com',
-    origem: 'Portal', interesse: 'compra', faixaValorMin: 250000, faixaValorMax: 380000,
-    status: 'novo', imovelInteresseId: 'imov-04', observacoes: 'Primeiro imóvel, aceita financiamento.',
-    criadoEm: '2026-12-05T18:00:00-03:00',
+    id: 'lead-04', name: 'Rafael Torres', phone: '(11) 95432-4040', email: 'rafael.torres@exemplo.com',
+    source: 'Portal', interest: 'buy', minPrice: 250000, maxPrice: 380000,
+    status: 'new', propertyId: 'imov-04', notes: 'Primeiro imóvel, aceita financiamento.',
+    createdAt: '2026-12-05T18:00:00-03:00', updatedAt: '2026-12-05T18:00:00-03:00',
   },
   {
-    id: 'lead-05', nome: 'Juliana Castro', telefone: '(31) 94321-5050', email: 'juliana.castro@exemplo.com',
-    origem: 'Site', interesse: 'aluguel', faixaValorMin: 1800, faixaValorMax: 2800,
-    status: 'em_atendimento', imovelInteresseId: 'imov-05', observacoes: 'Mudança prevista para janeiro.',
-    criadoEm: '2026-12-04T11:45:00-03:00',
+    id: 'lead-05', name: 'Juliana Castro', phone: '(31) 94321-5050', email: 'juliana.castro@exemplo.com',
+    source: 'Site', interest: 'rent', minPrice: 1800, maxPrice: 2800,
+    status: 'in_progress', propertyId: 'imov-05', notes: 'Mudança prevista para janeiro.',
+    createdAt: '2026-12-04T11:45:00-03:00', updatedAt: '2026-12-04T11:45:00-03:00',
   },
   {
-    id: 'lead-06', nome: 'Pedro Henrique Mendes', telefone: '(11) 93210-6060', email: '',
-    origem: 'WhatsApp', interesse: 'compra', faixaValorMin: 1200000, faixaValorMax: 1800000,
-    status: 'proposta', imovelInteresseId: 'imov-06', observacoes: 'Casa com quintal, bairro tranquilo.',
-    criadoEm: '2026-11-25T16:20:00-03:00',
+    id: 'lead-06', name: 'Pedro Henrique Mendes', phone: '(11) 93210-6060', email: '',
+    source: 'WhatsApp', interest: 'buy', minPrice: 1200000, maxPrice: 1800000,
+    status: 'proposal', propertyId: 'imov-06', notes: 'Casa com quintal, bairro tranquilo.',
+    createdAt: '2026-11-25T16:20:00-03:00', updatedAt: '2026-11-25T16:20:00-03:00',
   },
 ]
 
-export const seedImoveis: Imovel[] = [
+export const seedProperties: Property[] = [
   {
-    id: 'imov-01', codigo: 'AP01', tipo: 'apartamento', finalidade: 'venda', valor: 480000,
-    dormitorios: 2, banheiros: 1, vagas: 1, metragem: 68, bairro: 'Jardim São José', cidade: 'São Paulo', uf: 'SP',
-    cep: '05875-000', financiamento: true, status: 'disponivel',
-    descricao: 'Apartamento com varanda e área de lazer no condomínio.',
-    fotos: [], criadoEm: '2026-11-20T10:00:00-03:00',
+    id: 'imov-01', code: 'AP01', type: 'apartment', purpose: 'sale', price: 480000,
+    bedrooms: 2, bathrooms: 1, parkingSpaces: 1, area: 68, neighborhood: 'Jardim São José', city: 'São Paulo', state: 'SP',
+    zipCode: '05875-000', financing: true, status: 'available',
+    description: 'Apartamento com varanda e área de lazer no condomínio.',
+    photos: [], createdAt: '2026-11-20T10:00:00-03:00', updatedAt: '2026-11-20T10:00:00-03:00',
   },
   {
-    id: 'imov-02', codigo: 'AP02', tipo: 'apartamento', finalidade: 'venda', valor: 750000,
-    dormitorios: 3, banheiros: 2, vagas: 2, metragem: 110, bairro: 'Moema', cidade: 'São Paulo', uf: 'SP',
-    cep: '04077-000', financiamento: true, status: 'disponivel',
-    descricao: 'Apartamento amplo, 3 quartos sendo 1 suíte, andar alto.',
-    fotos: [], criadoEm: '2026-11-18T10:00:00-03:00',
+    id: 'imov-02', code: 'AP02', type: 'apartment', purpose: 'sale', price: 750000,
+    bedrooms: 3, bathrooms: 2, parkingSpaces: 2, area: 110, neighborhood: 'Moema', city: 'São Paulo', state: 'SP',
+    zipCode: '04077-000', financing: true, status: 'available',
+    description: 'Apartamento amplo, 3 quartos sendo 1 suíte, andar alto.',
+    photos: [], createdAt: '2026-11-18T10:00:00-03:00', updatedAt: '2026-11-18T10:00:00-03:00',
   },
   {
-    id: 'imov-03', codigo: 'CS01', tipo: 'casa', finalidade: 'locacao', valor: 3200,
-    dormitorios: 3, banheiros: 2, vagas: 2, metragem: 140, areaTerreno: 250, bairro: 'Capão Redondo', cidade: 'São Paulo', uf: 'SP',
-    cep: '05860-000', financiamento: false, status: 'disponivel',
-    descricao: 'Casa com quintal e churrasqueira, ideal para família.',
-    fotos: [], criadoEm: '2026-11-22T10:00:00-03:00',
+    id: 'imov-03', code: 'CS01', type: 'house', purpose: 'rent', price: 3200,
+    bedrooms: 3, bathrooms: 2, parkingSpaces: 2, area: 140, landArea: 250, neighborhood: 'Capão Redondo', city: 'São Paulo', state: 'SP',
+    zipCode: '05860-000', financing: false, status: 'available',
+    description: 'Casa com quintal e churrasqueira, ideal para família.',
+    photos: [], createdAt: '2026-11-22T10:00:00-03:00', updatedAt: '2026-11-22T10:00:00-03:00',
   },
   {
-    id: 'imov-04', codigo: 'AP03', tipo: 'apartamento', finalidade: 'venda', valor: 320000,
-    dormitorios: 2, banheiros: 1, vagas: 1, metragem: 55, bairro: 'Santo Amaro', cidade: 'São Paulo', uf: 'SP',
-    cep: '04700-000', financiamento: true, status: 'disponivel',
-    descricao: 'Apartamento compacto, ótimo para primeiro imóvel.',
-    fotos: [], criadoEm: '2026-12-01T10:00:00-03:00',
+    id: 'imov-04', code: 'AP03', type: 'apartment', purpose: 'sale', price: 320000,
+    bedrooms: 2, bathrooms: 1, parkingSpaces: 1, area: 55, neighborhood: 'Santo Amaro', city: 'São Paulo', state: 'SP',
+    zipCode: '04700-000', financing: true, status: 'available',
+    description: 'Apartamento compacto, ótimo para primeiro imóvel.',
+    photos: [], createdAt: '2026-12-01T10:00:00-03:00', updatedAt: '2026-12-01T10:00:00-03:00',
   },
   {
-    id: 'imov-05', codigo: 'AP04', tipo: 'apartamento', finalidade: 'locacao', valor: 2400,
-    dormitorios: 1, banheiros: 1, vagas: 0, metragem: 42, bairro: 'Bela Vista', cidade: 'São Paulo', uf: 'SP',
-    cep: '01310-000', financiamento: false, status: 'disponivel',
-    descricao: 'Studio mobiliado, próximo ao metrô.',
-    fotos: [], criadoEm: '2026-12-02T10:00:00-03:00',
+    id: 'imov-05', code: 'AP04', type: 'apartment', purpose: 'rent', price: 2400,
+    bedrooms: 1, bathrooms: 1, parkingSpaces: 0, area: 42, neighborhood: 'Bela Vista', city: 'São Paulo', state: 'SP',
+    zipCode: '01310-000', financing: false, status: 'available',
+    description: 'Studio mobiliado, próximo ao metrô.',
+    photos: [], createdAt: '2026-12-02T10:00:00-03:00', updatedAt: '2026-12-02T10:00:00-03:00',
   },
   {
-    id: 'imov-06', codigo: 'CS02', tipo: 'casa', finalidade: 'venda', valor: 1450000,
-    dormitorios: 4, banheiros: 3, vagas: 3, metragem: 220, areaTerreno: 400, bairro: 'Morumbi', cidade: 'São Paulo', uf: 'SP',
-    cep: '05700-000', financiamento: true, status: 'reservado',
-    descricao: 'Casa em condomínio fechado, 4 quartos, piscina.',
-    fotos: [], criadoEm: '2026-11-15T10:00:00-03:00',
+    id: 'imov-06', code: 'CS02', type: 'house', purpose: 'sale', price: 1450000,
+    bedrooms: 4, bathrooms: 3, parkingSpaces: 3, area: 220, landArea: 400, neighborhood: 'Morumbi', city: 'São Paulo', state: 'SP',
+    zipCode: '05700-000', financing: true, status: 'reserved',
+    description: 'Casa em condomínio fechado, 4 quartos, piscina.',
+    photos: [], createdAt: '2026-11-15T10:00:00-03:00', updatedAt: '2026-11-15T10:00:00-03:00',
   },
 ]
 
-export const seedNegociacoes: Negociacao[] = [
-  { id: 'neg-01', leadId: 'lead-01', imovelId: 'imov-01', etapa: 'visita_realizada', valor: 480000, observacoes: 'Visita feita, gostou do imóvel.', criadoEm: '2026-12-02T10:00:00-03:00', atualizadoEm: '2026-12-04T10:00:00-03:00' },
-  { id: 'neg-02', leadId: 'lead-03', imovelId: 'imov-02', etapa: 'proposta', valor: 720000, observacoes: 'Proposta enviada, aguardando retorno.', criadoEm: '2026-11-29T10:00:00-03:00', atualizadoEm: '2026-12-03T10:00:00-03:00' },
-  { id: 'neg-03', leadId: 'lead-06', imovelId: 'imov-06', etapa: 'negociacao', valor: 1400000, observacoes: 'Negociando forma de pagamento.', criadoEm: '2026-11-26T10:00:00-03:00', atualizadoEm: '2026-12-05T10:00:00-03:00' },
-  { id: 'neg-04', leadId: 'lead-02', imovelId: 'imov-03', etapa: 'contato', valor: 3200, observacoes: 'Primeiro contato feito por WhatsApp.', criadoEm: '2026-12-03T10:00:00-03:00', atualizadoEm: '2026-12-03T10:00:00-03:00' },
-  { id: 'neg-05', leadId: 'lead-04', imovelId: 'imov-04', etapa: 'novo', valor: 320000, observacoes: '', criadoEm: '2026-12-05T18:00:00-03:00', atualizadoEm: '2026-12-05T18:00:00-03:00' },
+export const seedDeals: Deal[] = [
+  { id: 'neg-01', leadId: 'lead-01', propertyId: 'imov-01', stage: 'visit_done', value: 480000, notes: 'Visita feita, gostou do imóvel.', createdAt: '2026-12-02T10:00:00-03:00', updatedAt: '2026-12-04T10:00:00-03:00' },
+  { id: 'neg-02', leadId: 'lead-03', propertyId: 'imov-02', stage: 'proposal', value: 720000, notes: 'Proposta enviada, aguardando retorno.', createdAt: '2026-11-29T10:00:00-03:00', updatedAt: '2026-12-03T10:00:00-03:00' },
+  { id: 'neg-03', leadId: 'lead-06', propertyId: 'imov-06', stage: 'negotiating', value: 1400000, notes: 'Negociando forma de pagamento.', createdAt: '2026-11-26T10:00:00-03:00', updatedAt: '2026-12-05T10:00:00-03:00' },
+  { id: 'neg-04', leadId: 'lead-02', propertyId: 'imov-03', stage: 'contact', value: 3200, notes: 'Primeiro contato feito por WhatsApp.', createdAt: '2026-12-03T10:00:00-03:00', updatedAt: '2026-12-03T10:00:00-03:00' },
+  { id: 'neg-05', leadId: 'lead-04', propertyId: 'imov-04', stage: 'new', value: 320000, notes: '', createdAt: '2026-12-05T18:00:00-03:00', updatedAt: '2026-12-05T18:00:00-03:00' },
 ]
 
-export const seedVisitas: Visita[] = [
-  { id: 'vis-01', leadId: 'lead-01', imovelId: 'imov-01', dataHora: '2026-12-07T10:00:00-03:00', status: 'agendada', observacoes: 'Levar chave do apartamento.', criadoEm: '2026-12-04T10:00:00-03:00' },
-  { id: 'vis-02', leadId: 'lead-02', imovelId: 'imov-03', dataHora: '2026-12-08T15:00:00-03:00', status: 'agendada', observacoes: '', criadoEm: '2026-12-04T11:00:00-03:00' },
-  { id: 'vis-03', leadId: 'lead-03', imovelId: 'imov-02', dataHora: '2026-12-03T11:00:00-03:00', status: 'realizada', observacoes: 'Cliente gostou, pediu proposta.', criadoEm: '2026-12-01T10:00:00-03:00' },
-  { id: 'vis-04', leadId: 'lead-05', imovelId: 'imov-05', dataHora: '2026-12-09T09:30:00-03:00', status: 'agendada', observacoes: 'Studio mobiliado.', criadoEm: '2026-12-05T10:00:00-03:00' },
+export const seedVisits: Visit[] = [
+  { id: 'vis-01', leadId: 'lead-01', propertyId: 'imov-01', scheduledAt: '2026-12-07T10:00:00-03:00', status: 'scheduled', notes: 'Levar chave do apartamento.', createdAt: '2026-12-04T10:00:00-03:00' },
+  { id: 'vis-02', leadId: 'lead-02', propertyId: 'imov-03', scheduledAt: '2026-12-08T15:00:00-03:00', status: 'scheduled', notes: '', createdAt: '2026-12-04T11:00:00-03:00' },
+  { id: 'vis-03', leadId: 'lead-03', propertyId: 'imov-02', scheduledAt: '2026-12-03T11:00:00-03:00', status: 'done', notes: 'Cliente gostou, pediu proposta.', createdAt: '2026-12-01T10:00:00-03:00' },
+  { id: 'vis-04', leadId: 'lead-05', propertyId: 'imov-05', scheduledAt: '2026-12-09T09:30:00-03:00', status: 'scheduled', notes: 'Studio mobiliado.', createdAt: '2026-12-05T10:00:00-03:00' },
 ]

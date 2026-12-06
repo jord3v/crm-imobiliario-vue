@@ -1,126 +1,169 @@
 <script setup lang="ts">
-import { FUNIL_COLUNAS, STATUS_LEAD_LABEL } from '@crm/shared'
+import { FUNNEL_COLUMNS, LEAD_STATUS_LABEL } from '@crm/shared'
 import { Building2, CalendarDays, Handshake, Users } from 'lucide-vue-next'
 import { computed, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
 import ApiAlert from '@/components/ApiAlert.vue'
-import Badge from '@/components/ui/Badge.vue'
-import Card from '@/components/ui/Card.vue'
-import { formatBRL, formatDataHora } from '@/lib/utils'
-import { useImoveisStore } from '@/stores/imoveis'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Badge } from '@/components/ui/badge'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Separator } from '@/components/ui/separator'
+import { Skeleton } from '@/components/ui/skeleton'
+import { formatBRL, formatDateTime, initials } from '@/lib/utils'
+import { useDealsStore } from '@/stores/deals'
 import { useLeadsStore } from '@/stores/leads'
-import { useNegociacoesStore } from '@/stores/negociacoes'
-import { useVisitasStore } from '@/stores/visitas'
+import { usePropertiesStore } from '@/stores/properties'
+import { useVisitsStore } from '@/stores/visits'
 
 const leadsStore = useLeadsStore()
-const imoveisStore = useImoveisStore()
-const negStore = useNegociacoesStore()
-const visitasStore = useVisitasStore()
+const propertiesStore = usePropertiesStore()
+const dealsStore = useDealsStore()
+const visitsStore = useVisitsStore()
+
+const loading = computed(
+  () => leadsStore.loading || propertiesStore.loading || dealsStore.loading || visitsStore.loading,
+)
+const error = computed(
+  () => leadsStore.error ?? propertiesStore.error ?? dealsStore.error ?? visitsStore.error,
+)
 
 onMounted(() => {
-  void leadsStore.carregar()
-  void imoveisStore.carregar()
-  void negStore.carregar()
-  void visitasStore.carregar()
+  void leadsStore.load()
+  void propertiesStore.load()
+  void dealsStore.load()
+  void visitsStore.load()
 })
 
-const leadsAtivos = computed(() => leadsStore.leads.filter((l) => l.status !== 'fechado' && l.status !== 'perdido').length)
-const imoveisDisponiveis = computed(() => imoveisStore.imoveis.filter((i) => i.status === 'disponivel').length)
-const valorEmNegociacao = computed(() =>
-  negStore.negociacoes
-    .filter((n) => n.etapa !== 'fechado' && n.etapa !== 'perdido')
-    .reduce((acc, n) => acc + n.valor, 0),
+function reloadAll(): void {
+  void leadsStore.load(true)
+  void propertiesStore.load(true)
+  void dealsStore.load(true)
+  void visitsStore.load(true)
+}
+
+const activeLeads = computed(() =>
+  leadsStore.leads.filter((l) => l.status !== 'closed' && l.status !== 'lost').length,
 )
-const visitasSemana = computed(() => {
-  const agora = new Date()
-  const fim = new Date(agora.getTime() + 7 * 24 * 60 * 60 * 1000)
-  return visitasStore.visitas.filter((v) => {
-    const d = new Date(v.dataHora)
-    return v.status === 'agendada' && d >= agora && d <= fim
+const availableProperties = computed(() =>
+  propertiesStore.properties.filter((p) => p.status === 'available').length,
+)
+const valueInNegotiation = computed(() =>
+  dealsStore.deals
+    .filter((d) => d.stage !== 'closed' && d.stage !== 'lost')
+    .reduce((acc, d) => acc + d.value, 0),
+)
+const visitsThisWeek = computed(() => {
+  const now = new Date()
+  const end = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
+  return visitsStore.visits.filter((v) => {
+    const d = new Date(v.scheduledAt)
+    return v.status === 'scheduled' && d >= now && d <= end
   })
 })
-const proximasVisitas = computed(() =>
-  [...visitasStore.visitas]
-    .filter((v) => v.status === 'agendada')
-    .sort((a, b) => +new Date(a.dataHora) - +new Date(b.dataHora))
+const upcomingVisits = computed(() =>
+  [...visitsStore.visits]
+    .filter((v) => v.status === 'scheduled')
+    .sort((a, b) => +new Date(a.scheduledAt) - +new Date(b.scheduledAt))
     .slice(0, 5),
 )
 
-const resumoFunil = computed(() =>
-  FUNIL_COLUNAS.map((col) => ({
-    titulo: col.titulo,
-    total: negStore.negociacoes.filter((n) => col.etapas.includes(n.etapa)).length,
+const funnelSummary = computed(() =>
+  FUNNEL_COLUMNS.map((col) => ({
+    title: col.title,
+    total: dealsStore.deals.filter((d) => col.stages.includes(d.stage)).length,
   })),
 )
 
-function nomeLead(id: string): string {
-  return leadsStore.porId(id)?.nome ?? '—'
+function leadName(id: string): string {
+  return leadsStore.byId(id)?.name ?? '—'
 }
 
-function codigoImovel(id: string): string {
-  return imoveisStore.porId(id)?.codigo ?? '—'
+function propertyCode(id: string): string {
+  return propertiesStore.byId(id)?.code ?? '—'
 }
 
 const kpis = computed(() => [
-  { label: 'Leads ativos', valor: String(leadsAtivos.value), icon: Users },
-  { label: 'Visitas na semana', valor: String(visitasSemana.value.length), icon: CalendarDays },
-  { label: 'Imóveis disponíveis', valor: String(imoveisDisponiveis.value), icon: Building2 },
-  { label: 'Valor em negociação', valor: formatBRL(valorEmNegociacao.value), icon: Handshake },
+  { label: 'Leads ativos', value: String(activeLeads.value), icon: Users },
+  { label: 'Visitas na semana', value: String(visitsThisWeek.value.length), icon: CalendarDays },
+  { label: 'Imóveis disponíveis', value: String(availableProperties.value), icon: Building2 },
+  { label: 'Valor em negociação', value: formatBRL(valueInNegotiation.value), icon: Handshake },
 ])
 </script>
 
 <template>
   <div class="space-y-6">
     <div>
-      <h1 class="text-2xl font-bold text-slate-900">Dashboard</h1>
-      <p class="text-sm text-slate-500">Visão geral da sua carteira.</p>
+      <h1 class="text-2xl font-semibold tracking-tight">Dashboard</h1>
+      <p class="text-sm text-muted-foreground">Visão geral da sua carteira.</p>
     </div>
 
-    <ApiAlert
-      :carregando="leadsStore.carregando || imoveisStore.carregando || negStore.carregando || visitasStore.carregando"
-      :erro="leadsStore.erro ?? imoveisStore.erro ?? negStore.erro ?? visitasStore.erro"
-      @tentar-novamente="leadsStore.carregar(true); imoveisStore.carregar(true); negStore.carregar(true); visitasStore.carregar(true)"
-    />
+    <ApiAlert :loading="loading" :error="error" @retry="reloadAll" />
 
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <Card v-for="kpi in kpis" :key="kpi.label" class="p-5">
-        <div class="flex items-center justify-between">
-          <p class="text-sm font-medium text-slate-500">{{ kpi.label }}</p>
-          <component :is="kpi.icon" class="h-5 w-5 text-blue-600" />
-        </div>
-        <p class="mt-2 text-2xl font-bold text-slate-900">{{ kpi.valor }}</p>
+    <div v-if="loading" class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <Skeleton v-for="i in 4" :key="i" class="h-24 w-full" />
+    </div>
+    <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <Card v-for="kpi in kpis" :key="kpi.label">
+        <CardHeader class="flex flex-row items-center justify-between space-y-0 pb-2">
+          <CardTitle class="text-sm font-medium text-muted-foreground">{{ kpi.label }}</CardTitle>
+          <component :is="kpi.icon" class="size-4 text-muted-foreground" />
+        </CardHeader>
+        <CardContent>
+          <p class="text-2xl font-semibold tabular-nums">{{ kpi.value }}</p>
+        </CardContent>
       </Card>
     </div>
 
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <Card class="p-5">
-        <h2 class="text-base font-semibold text-slate-900">Resumo do funil</h2>
-        <div class="mt-4 space-y-3">
-          <div v-for="item in resumoFunil" :key="item.titulo" class="flex items-center justify-between text-sm">
-            <span class="text-slate-600">{{ item.titulo }}</span>
-            <Badge variant="secondary">{{ item.total }} {{ item.total === 1 ? 'negociação' : 'negociações' }}</Badge>
+      <Card>
+        <CardHeader>
+          <CardTitle>Resumo do funil</CardTitle>
+          <CardDescription>Negociações por etapa.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div v-if="loading" class="space-y-3">
+            <Skeleton v-for="i in 4" :key="i" class="h-5 w-full" />
           </div>
-        </div>
-        <RouterLink to="/funil" class="mt-5 inline-block text-sm font-medium text-blue-600 hover:underline">
-          Abrir funil →
-        </RouterLink>
+          <ul v-else class="divide-y">
+            <li v-for="item in funnelSummary" :key="item.title" class="flex items-center justify-between py-2.5 text-sm first:pt-0 last:pb-0">
+              <span>{{ item.title }}</span>
+              <Badge variant="secondary">{{ item.total }} {{ item.total === 1 ? 'negociação' : 'negociações' }}</Badge>
+            </li>
+          </ul>
+          <Separator class="my-4" />
+          <RouterLink to="/deals" class="text-sm font-medium text-primary hover:underline">
+            Abrir funil →
+          </RouterLink>
+        </CardContent>
       </Card>
 
-      <Card class="p-5">
-        <h2 class="text-base font-semibold text-slate-900">Próximas visitas</h2>
-        <div v-if="proximasVisitas.length === 0" class="mt-4 text-sm text-slate-500">Nenhuma visita agendada.</div>
-        <ul v-else class="mt-4 space-y-3">
-          <li v-for="visita in proximasVisitas" :key="visita.id" class="flex items-start justify-between gap-3 text-sm">
-            <div>
-              <p class="font-medium text-slate-900">{{ nomeLead(visita.leadId) }} — {{ codigoImovel(visita.imovelId) }}</p>
-              <p class="text-slate-500">{{ formatDataHora(visita.dataHora) }}</p>
-            </div>
-            <Badge>{{ STATUS_LEAD_LABEL[leadsStore.porId(visita.leadId)?.status ?? 'novo'] }}</Badge>
-          </li>
-        </ul>
-        <RouterLink to="/agenda" class="mt-5 inline-block text-sm font-medium text-blue-600 hover:underline">
-          Ver agenda →
-        </RouterLink>
+      <Card>
+        <CardHeader>
+          <CardTitle>Próximas visitas</CardTitle>
+          <CardDescription>Visitas agendadas, em ordem cronológica.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div v-if="loading" class="space-y-3">
+            <Skeleton v-for="i in 3" :key="i" class="h-10 w-full" />
+          </div>
+          <p v-else-if="upcomingVisits.length === 0" class="text-sm text-muted-foreground">Nenhuma visita agendada.</p>
+          <ul v-else class="space-y-4">
+            <li v-for="visit in upcomingVisits" :key="visit.id" class="flex items-center gap-3">
+              <Avatar class="size-8">
+                <AvatarFallback>{{ initials(leadName(visit.leadId)) }}</AvatarFallback>
+              </Avatar>
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-sm font-medium">{{ leadName(visit.leadId) }} — {{ propertyCode(visit.propertyId) }}</p>
+                <p class="text-xs text-muted-foreground">{{ formatDateTime(visit.scheduledAt) }}</p>
+              </div>
+              <Badge variant="outline">{{ LEAD_STATUS_LABEL[leadsStore.byId(visit.leadId)?.status ?? 'new'] }}</Badge>
+            </li>
+          </ul>
+          <Separator class="my-4" />
+          <RouterLink to="/visits" class="text-sm font-medium text-primary hover:underline">
+            Ver agenda →
+          </RouterLink>
+        </CardContent>
       </Card>
     </div>
   </div>

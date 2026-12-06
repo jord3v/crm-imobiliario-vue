@@ -12,10 +12,17 @@ como banco de dados.
 
 | Camada | Tecnologia |
 | --- | --- |
-| Front (`apps/web`) | Vue 3 + TypeScript + Vite, Vue Router, Pinia, Tailwind CSS v4, shadcn-vue (componentes em `src/components/ui`), lucide-vue-next |
-| API (`apps/api`) | Hono.js + TypeScript rodando no Cloudflare Workers, validação com Zod, CORS |
+| Front (`apps/web`) | Vue 3 + TypeScript + Vite, Vue Router, Pinia, Tailwind CSS v4, **shadcn-vue oficial** (componentes reais do registry em `src/components/ui`, base `reka-ui`, toasts `vue-sonner`), fonte Inter, lucide-vue-next |
+| API (`apps/api`) | Hono.js + TypeScript rodando no Cloudflare Workers, validação com Zod, CORS restrito, headers de segurança, lockout de login |
 | Banco (`apps/api`) | Cloudflare D1 (SQLite) + Drizzle ORM — local via `wrangler dev --local`, remoto no Workers |
-| Compartilhado (`packages/shared`) | Tipos e schemas Zod de `Lead`, `Cliente`, `Imovel`, `Negociacao` e `Visita`, usados pelo front e pelo back |
+| Compartilhado (`packages/shared`) | Tipos e schemas Zod de `Lead`, `Client`, `Property`, `Deal` e `Visit`, usados pelo front e pelo back |
+
+**Convenção de nomes:** todo o código, as tabelas e as colunas do banco estão
+em **inglês** (`users`, `properties`, `deals`, `visits`, `name`, `password_hash`,
+`role`, `scheduled_at`…). Só a **interface** continua em pt-BR: rótulos,
+mensagens e valores exibidos ao usuário. Os valores de enum guardados no
+banco também são em inglês (`new`, `in_progress`, `available`, `scheduled`…),
+com o rótulo pt-BR nos mapas `*_LABEL` de `packages/shared`.
 
 A linguagem é o **TypeScript nas duas pontas**: os mesmos tipos e schemas
 vivem em `packages/shared` e são reaproveitados pelo Vue e pelo Hono, sem
@@ -34,22 +41,29 @@ crm-imobiliario/
 ├── package.json            # npm workspaces (apps/*, packages/*)
 ├── packages/shared/src/    # tipos + schemas Zod + dados de demonstração (seed)
 ├── apps/web/               # front Vue 3
+│   ├── components.json     # config do shadcn-vue (estilo reka-nova, base zinc, fonte Inter)
 │   └── src/
-│       ├── components/ui/  # Button, Input, Card, Badge, Dialog, Select, Table, Label, Textarea
-│       ├── components/ApiAlert.vue  # loading/erro da API com retry
+│       ├── components/ui/  # componentes OFICIAIS shadcn-vue (button, input, card, badge,
+│       │                   # dialog, alert-dialog, select, table, textarea, alert, avatar,
+│       │                   # dropdown-menu, separator, skeleton, tabs, switch, checkbox, sonner)
+│       ├── components/ApiAlert.vue  # skeleton de loading / erro da API com retry
+│       ├── components/FilterSelect.vue  # wrapper do Select oficial para filtros
 │       ├── lib/api.ts      # cliente fetch da API Hono
-│       ├── views/          # Dashboard, Leads, Imóveis, Funil, Agenda
-│       ├── stores/         # Pinia (leads, imóveis, negociações, visitas) — via API
-│       └── router/         # Vue Router
+│       ├── views/          # Dashboard, Leads, Properties, Funnel, Agenda, Login, Setup
+│       ├── stores/         # Pinia (leads, properties, deals, visits, auth) — via API
+│       └── router/         # Vue Router (rotas em inglês; /imoveis, /funil e /agenda redirecionam)
 └── apps/api/               # API Hono (Cloudflare Workers + D1)
-    ├── wrangler.toml       # Worker + binding D1 (database_id com placeholder)
+    ├── wrangler.toml       # Worker + binding D1
     ├── drizzle.config.ts   # config do drizzle-kit
     ├── drizzle/
     │   ├── migrations/0001_init.sql  # tabelas leads, imoveis, negociacoes, visitas
+    │   ├── migrations/0002_usuarios.sql  # tabela usuarios (auth)
+    │   ├── migrations/0003_english_names.sql  # renomeia tudo para inglês (preserva dados)
     │   └── seed.sql        # dados de demonstração (mesmos do shared)
     └── src/
         ├── index.ts        # entrada do Worker (export default app)
-        ├── app.ts          # rotas REST /api/*
+        ├── app.ts          # rotas REST /api/* + CORS + headers de segurança + auth
+        ├── auth.ts         # PBKDF2 + JWT + lockout de login
         └── db/
             ├── schema.ts       # tabelas Drizzle (espelham @crm/shared)
             └── repository.ts   # CRUD com Drizzle + D1
@@ -86,24 +100,34 @@ npm run build
 - **Migrations:** ficam em `apps/api/drizzle/migrations/`. Para criar uma nova
   depois de mudar `src/db/schema.ts`: `npm run db:generate --workspace=@crm/api`
   e depois `npm run db:migrate:local --workspace=@crm/api`.
+- **Tabelas (todas em inglês):** `users` (name, email, password_hash, role
+  `admin`/`agent`, active, failed_attempts, locked_until, created_at,
+  updated_at), `leads` (name, phone, email, source, interest `buy`/`rent`,
+  min_price, max_price, status, property_id, notes, created_at, updated_at),
+  `properties` (code, type, purpose `sale`/`rent`/`seasonal`, price, bedrooms,
+  bathrooms, parking_spaces, area, land_area, neighborhood, city, state,
+  zip_code, financing, exchange, status, description, photos, owner_id,
+  created_at, updated_at), `deals` (lead_id, property_id, stage, value, notes,
+  created_at, updated_at), `visits` (lead_id, property_id, scheduled_at,
+  status, notes, created_at).
+- **Migration 0003** (`0003_english_names.sql`) renomeou as tabelas e colunas
+  de português para inglês com `ALTER TABLE ... RENAME TO / RENAME COLUMN` e
+  mapeou os valores de enum guardados (`novo`→`new`, `apartamento`→`apartment`,
+  `agendada`→`scheduled`…) — **sem dropar nada**: os dados de demonstração
+  (6 leads, 6 properties, 5 deals, 4 visits) e o usuário admin já criado
+  sobreviveram à migração no D1 remoto.
 - **Valores:** o `shared` define valores em **reais** como número (ex.:
-  `480000`), não em centavos — o D1 guarda `valor` como REAL. Datas são
-  texto ISO 8601 e booleanos são INTEGER 0/1 (o SQLite não tem booleano).
+  `480000`), não em centavos — o D1 guarda `price`/`value` como REAL. Datas
+  são texto ISO 8601 e booleanos são INTEGER 0/1 (o SQLite não tem booleano).
 
-### Colocar o banco no ar (remoto) — falta fazer, precisa da conta Cloudflare do Jorge
+### Banco remoto — já criado
 
-```bash
-npx wrangler login
-npx wrangler d1 create crm-imobiliario
-# copiar o `database_id` devolvido e colar em apps/api/wrangler.toml
-# (no lugar de 00000000-0000-0000-0000-000000000000)
-npm run db:migrate:remote --workspace=@crm/api
-npm run db:seed:remote --workspace=@crm/api
-npm run deploy --workspace=@crm/api
-```
-
-Depois do deploy, ajustar `FRONT_URL` no `wrangler.toml` para a URL do front
-em produção.
+D1 `crm-imobiliario` (uuid `04c2f5b0-8bb2-4c7f-93f8-ee8a9c12af75`), conta
+Desenvolvimento@wc4.com.br. As migrations foram aplicadas via API do
+Cloudflare (ver `scripts/d1-remote.mjs`, helper local fora do deploy) e o
+seed de demonstração já está carregado. Para aplicar uma migration nova no
+remoto sem `wrangler login`, rode o SQL do arquivo com o helper; localmente,
+`npm run db:migrate:local --workspace=@crm/api`.
 
 ## Deploy na Cloudflare (automático)
 
@@ -192,32 +216,45 @@ Base local: `http://localhost:3001`
 
 | Rota | Descrição |
 | --- | --- |
-| `GET /api/health` | Saúde da API (inclui `db: "d1"` ou `"ausente"`) |
-| `GET/POST /api/leads` · `GET/PATCH/DELETE /api/leads/:id` | Leads |
-| `GET/POST /api/imoveis` · `GET/PATCH/DELETE /api/imoveis/:id` | Imóveis |
-| `GET/POST/PATCH /api/negociacoes` | Negociações (funil) |
-| `GET/POST/PATCH /api/visitas` | Visitas |
+| `GET /api/health` | Saúde da API (inclui `db: "d1"` ou `"missing"`) — pública |
+| `GET/POST /api/leads` · `GET/PATCH/DELETE /api/leads/:id` | Leads (filtros `?status=&source=&search=`, valores do enum) |
+| `GET/POST /api/properties` · `GET/PATCH/DELETE /api/properties/:id` | Imóveis (filtros `?purpose=&type=&status=`) |
+| `GET/POST/PATCH /api/deals` · `GET /api/deals?stage=` | Negociações (funil) |
+| `GET/POST/PATCH /api/visits` · `GET /api/visits?status=` | Visitas |
+| `GET/POST/PATCH /api/users` | Usuários — só `admin` (ver Autenticação) |
 
-Sem o binding D1 as rotas respondem `503 { "erro": "Banco de dados não
+As rotas antigas em português (`/api/imoveis`, `/api/negociacoes`,
+`/api/visitas`, `/api/usuarios`) **não existem mais** e respondem 404.
+Erros usam a chave `error` (ex.: `{ "error": "Não autenticado" }`).
+
+Sem o binding D1 as rotas respondem `503 { "error": "Banco de dados não
 configurado (binding D1 ausente)" }`.
 
 ## Autenticação (JWT, de ponta a ponta)
 
 Todas as rotas da API exigem login, exceto as públicas: `GET /api/health`,
 `POST /api/auth/login` e `POST /api/auth/setup`. Sem token (ou com token
-inválido/expirado) a API responde `401 { "erro": "Não autenticado" }`.
+inválido/expirado) a API responde `401 { "error": "Não autenticado" }`.
 
 | Rota | Quem pode | O quê |
 | --- | --- | --- |
-| `POST /api/auth/setup` | Pública, só com a tabela `usuarios` vazia | Cria o primeiro administrador `{nome, email, senha}` (senha ≥ 8 caracteres). Depois que existe um usuário, responde 403. |
-| `POST /api/auth/login` | Pública | `{email, senha}` → `{token, usuario}` (token JWT HS256, 8h). E-mail ou senha errados respondem 401 genérico. |
+| `POST /api/auth/setup` | Pública, só com a tabela `users` vazia | Cria o primeiro administrador `{name, email, password}` (senha ≥ 8 caracteres). Depois que existe um usuário, responde 403. |
+| `POST /api/auth/login` | Pública | `{email, password}` → `{token, user}` (token JWT HS256, 8h). E-mail ou senha errados respondem 401 genérico — ver lockout abaixo. |
 | `GET /api/auth/me` | Logado | Devolve o usuário do token. |
 | `POST /api/auth/logout` | Logado | Stateless — só confirma; o front apaga o token. |
-| `GET /api/usuarios` · `POST /api/usuarios` · `PATCH /api/usuarios/:id` | Só `admin` | Listar, criar corretor e alterar papel/ativo. Outro papel responde 403. |
+| `GET /api/users` · `POST /api/users` · `PATCH /api/users/:id` | Só `admin` | Listar, criar corretor (`role: "agent"`) e alterar role/active. Outro papel responde 403. |
 
 Senhas são guardadas como hash **PBKDF2** (WebCrypto, salt aleatório de 16
-bytes, 100 mil iterações, SHA-256) na tabela `usuarios` (migration
-`0002_usuarios.sql`). Não há senha padrão no código nem no repositório.
+bytes, 100 mil iterações, SHA-256) na tabela `users` (migration
+`0002_usuarios.sql`, colunas renomeadas na `0003`). Não há senha padrão no
+código nem no repositório.
+
+**Lockout de login:** 5 tentativas falhas seguidas bloqueiam a conta por
+15 minutos (`failed_attempts` / `locked_until` na tabela `users`). Durante
+o bloqueio, até a senha certa responde o mesmo 401 genérico — a resposta
+nunca revela se o e-mail existe, se a conta está inativa ou bloqueada.
+Quando o e-mail não existe, o servidor verifica a senha contra um hash
+falso (dummy) para o tempo de resposta ser o mesmo (sem oráculo de tempo).
 
 **Segredo JWT (`JWT_SECRET`):** o token é assinado com o secret do Worker
 (`c.env.JWT_SECRET`). Sem ele, o login e as rotas protegidas respondem
@@ -239,19 +276,80 @@ https://crm-imobiliario-web.pages.dev/setup, crie a conta de
 administrador e depois entre em `/login`. Usuários de demonstração não
 existem — o banco remoto começa sem nenhum usuário.
 
+## Segurança
+
+Revisão feita em 2026-12-06 (migration 0003). Resumo das medidas:
+
+- **Validação Zod em todos os endpoints:** schemas `.strict()` (campos
+  desconhecidos são rejeitados com 400), strings com `trim()` e limite de
+  tamanho, e-mail normalizado em minúsculas, enums fechados, números com
+  teto. Filtros de query (`?status=`, `?source=`…) só aceitam valores do
+  enum — qualquer outro valor responde 400. IDs de rota são limitados a
+  64 caracteres.
+- **SQL injection:** todas as consultas passam pelo Drizzle ORM
+  (parametrizadas). Nenhum SQL é montado por interpolação de string com
+  dado de usuário.
+- **XSS:** o front nunca usa `v-html` com dado de usuário; todo texto de
+  lead/imóvel/visita é renderizado como texto pelo Vue.
+- **CORS restrito:** só a origem exata do front (`FRONT_URL`) e
+  `http://localhost:5173` (dev) recebem `Access-Control-Allow-Origin`.
+  Qualquer outra origem não recebe o cabeçalho e o navegador bloqueia a
+  leitura da resposta. Nada de `*`.
+- **Headers de segurança** em todas as respostas da API:
+  `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`,
+  `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer`, `Permissions-Policy` restrita e
+  `Cache-Control: no-store`.
+- **Senhas:** PBKDF2 (100 mil iterações, SHA-256, salt de 16 bytes),
+  mínimo de 8 caracteres; senha e token nunca são logados.
+- **Login:** lockout após 5 falhas (15 min), mensagem 401 genérica que não
+  revela se o e-mail existe, verificação contra hash dummy quando o e-mail
+  não existe (sem oráculo de tempo).
+- **JWT:** segredo obrigatório (`JWT_SECRET`, sem fallback), expiração de
+  8h, payload só com `sub`, `name`, `email` e `role` — nada sensível.
+- **Sessão:** o token fica em `localStorage` com `Authorization: Bearer`.
+  Foi uma escolha consciente: o front (Pages) e a API (Workers) são
+  origens diferentes, então um cookie `httpOnly` precisaria de
+  `SameSite=None; Secure` e ainda ficaria exposto a CSRF — o Bearer em
+  `localStorage` evita CSRF, mas exige que o front nunca execute script
+  de terceiros (por isso o CSP estrito e nenhum `v-html`).
+- **Erros:** qualquer erro não tratado vira 500 genérico
+  (`{ "error": "Erro interno do servidor" }`) — stack trace e detalhes do
+  banco nunca vazam para o cliente.
+- **Dependências:** `npm audit` não pôde rodar aqui (o registry interno
+  bloqueia o endpoint de audit com 403 `policy_denied`); as dependências
+  foram instaladas novas em 2026-12-06 (Hono 4.6, Drizzle 0.45, reka-ui
+  2.12, vue-sonner 2.0). Rode `npm audit` num ambiente com acesso ao
+  registry público antes de considerar este item fechado.
+
+**Pendências conhecidas de segurança:** sem fluxo de "esqueci a senha",
+sem 2FA, sem revogação de token (o logout é stateless — um token roubado
+vale até expirar, no máximo 8h), sem rate limit por IP no login além do
+lockout por conta (o lockout é durável no D1; o limite por IP seria por
+isolate do Worker e não é confiável sozinho).
+
 ## Páginas do front
 
-1. **Dashboard** — KPIs (leads ativos, visitas na semana, imóveis disponíveis,
-   valor em negociação), resumo do funil e próximas visitas.
-2. **Leads / Clientes** — tabela com busca e filtro por status/origem, criar e
-   editar lead em Dialog, excluir, chamar no WhatsApp.
-3. **Imóveis** — grade de cards com foto placeholder, código, valor em R$,
-   filtros por finalidade/tipo/status e compartilhar no WhatsApp.
-4. **Funil** — Kanban com 7 colunas (Novo lead, Primeiro contato, Visita
-   agendada, Visita realizada, Proposta enviada, Em negociação,
-   Fechado / Perdido). Mover por arrastar e soltar ou pelas setas.
-5. **Agenda** — lista de visitas com data/hora, lead e imóvel vinculados,
-   agendar visita, marcar como realizada ou cancelar.
+1. **Dashboard** (`/`) — KPIs (leads ativos, visitas na semana, imóveis
+   disponíveis, valor em negociação), resumo do funil e próximas visitas.
+2. **Leads / Clientes** (`/leads`) — tabela com busca e filtro por
+   status/origem, criar e editar lead em Dialog, excluir com confirmação
+   (AlertDialog), chamar no WhatsApp, toasts de sucesso/erro.
+3. **Imóveis** (`/properties`) — grade de cards com placeholder neutro,
+   código, valor em R$, filtros por finalidade/tipo/status e compartilhar
+   no WhatsApp. A rota antiga `/imoveis` redireciona para cá.
+4. **Funil** (`/deals`) — Kanban com 7 colunas (Novo lead, Primeiro contato,
+   Visita agendada, Visita realizada, Proposta enviada, Em negociação,
+   Fechado / Perdido). Mover por arrastar e soltar ou pelas setas. A rota
+   antiga `/funil` redireciona para cá.
+5. **Agenda** (`/visits`) — lista de visitas com data/hora, lead e imóvel
+   vinculados, agendar visita, marcar como realizada ou cancelar. A rota
+   antiga `/agenda` redireciona para cá.
+
+O visual segue o design system oficial do shadcn: fundo branco, neutros
+zinc, acento azul discreto (`--primary` azul), fonte Inter, sem gradientes
+e sem cores gritantes. Estados de loading usam Skeleton, erros usam Alert
+com botão de retry, e ações mostram toast (Sonner).
 
 ## O que ficou pendente
 
@@ -259,9 +357,13 @@ existem — o banco remoto começa sem nenhum usuário.
    captura de leads de e-mail/WhatsApp.
 2. **Comissões e relatórios** — valores fechados por mês e relatório de funil.
 3. **Gestão de usuários no front** — hoje criar/desativar usuários é só pela
-   API (`/api/usuarios`, admin); falta uma tela de usuários no Vue.
-4. **Recuperação de senha** — ainda não existe fluxo de "esqueci a senha".
+   API (`/api/users`, admin); falta uma tela de usuários no Vue.
+4. **Recuperação de senha e 2FA** — ainda não existem (ver "Segurança").
+5. **`npm audit`** — não pôde rodar no ambiente atual (registry interno
+   bloqueia); rodar num ambiente com acesso ao registry público.
 
 Já feito e em produção: D1 remoto `crm-imobiliario`, Worker
 `crm-imobiliario-api`, Pages `crm-imobiliario-web`, deploy automático por
-push na `main` (Workers Builds + Pages) e autenticação JWT (ver acima).
+push na `main` (Workers Builds + Pages), autenticação JWT (ver acima),
+componentes shadcn-vue oficiais, tabelas/colunas em inglês (migration
+0003) e revisão de segurança (ver "Segurança").

@@ -1,13 +1,13 @@
-// Cliente HTTP da API Hono.
+// HTTP client for the Hono API.
 //
-// Base da API:
-// - Em produção, `VITE_API_URL` (definida no build, ver apps/web/.env.example)
-//   aponta para a URL pública do Worker, ex.:
-//   https://crm-imobiliario-api.<seu-subdominio>.workers.dev
-// - Sem ela (dev), usa o caminho relativo `/api`: o Vite faz proxy de /api
-//   para http://localhost:3001 (ver vite.config.ts), onde roda
-//   `wrangler dev --local` com o D1 local. Em produção no Cloudflare Pages
-//   não há proxy do Vite, por isso a variável é obrigatória lá.
+// API base:
+// - In production, `VITE_API_URL` (set at build time, see apps/web/.env.example)
+//   points to the public Worker URL, e.g.:
+//   https://crm-imobiliario-api.<your-subdomain>.workers.dev
+// - Without it (dev), the relative path `/api` is used: Vite proxies /api
+//   to http://localhost:3001 (see vite.config.ts), where `wrangler dev
+//   --local` runs with the local D1. There is no Vite proxy on Cloudflare
+//   Pages in production, so the variable is required there.
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? ''
 
 function url(path: string): string {
@@ -22,10 +22,10 @@ export class ApiError extends Error {
   }
 }
 
-/** Token JWT guardado pelo store de auth (localStorage, chave `crm_token`). */
+/** JWT token kept by the auth store (localStorage, key `crm_token`). */
 export const TOKEN_KEY = 'crm_token'
 
-export function lerToken(): string | null {
+export function readToken(): string | null {
   try {
     return localStorage.getItem(TOKEN_KEY)
   } catch {
@@ -33,18 +33,18 @@ export function lerToken(): string | null {
   }
 }
 
-export function guardarToken(token: string | null): void {
+export function saveToken(token: string | null): void {
   try {
     if (token) localStorage.setItem(TOKEN_KEY, token)
     else localStorage.removeItem(TOKEN_KEY)
   } catch {
-    // armazenamento indisponível: segue sem persistir o token
+    // storage unavailable: continue without persisting the token
   }
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
-  const token = lerToken()
+  const token = readToken()
   try {
     res = await fetch(url(path), {
       ...init,
@@ -63,23 +63,23 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     )
   }
   if (res.status === 401) {
-    // Token ausente, inválido ou expirado: limpa a sessão e volta ao login.
-    guardarToken(null)
+    // Missing, invalid or expired token: clear the session and go back to login.
+    saveToken(null)
     if (window.location.pathname !== '/login' && window.location.pathname !== '/setup') {
       window.location.assign('/login')
     }
     throw new ApiError(401, 'Não autenticado')
   }
   if (!res.ok) {
-    let mensagem = `A API respondeu com erro ${res.status}.`
+    let message = `A API respondeu com erro ${res.status}.`
     try {
-      const corpo = (await res.json()) as { erro?: string; message?: string }
-      if (corpo.erro) mensagem = corpo.erro
-      else if (corpo.message) mensagem = corpo.message
+      const body = (await res.json()) as { error?: string; message?: string }
+      if (body.error) message = body.error
+      else if (body.message) message = body.message
     } catch {
-      // mantém a mensagem genérica
+      // keep the generic message
     }
-    throw new ApiError(res.status, mensagem)
+    throw new ApiError(res.status, message)
   }
   if (res.status === 204) return undefined as T
   return (await res.json()) as T

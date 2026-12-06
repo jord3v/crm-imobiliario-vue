@@ -1,61 +1,61 @@
-import type { AuthResponse, LoginInput, SetupInput, Usuario } from '@crm/shared'
+import type { AuthResponse, LoginInput, SetupInput, User } from '@crm/shared'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { api, guardarToken, lerToken } from '@/lib/api'
+import { api, readToken, saveToken } from '@/lib/api'
 
 /**
- * Store de autenticação — token JWT em localStorage (`crm_token`) e o
- * usuário logado. O token vai em `Authorization: Bearer` em toda chamada
- * (ver lib/api.ts); em 401 a sessão é limpa e o usuário volta ao login.
+ * Auth store — JWT token in localStorage (`crm_token`) and the logged-in
+ * user. The token goes in `Authorization: Bearer` on every call (see
+ * lib/api.ts); on 401 the session is cleared and the user goes back to login.
  */
 export const useAuthStore = defineStore('auth', () => {
-  const token = ref<string | null>(lerToken())
-  const usuario = ref<Usuario | null>(null)
-  const carregando = ref(false)
-  const erro = ref<string | null>(null)
+  const token = ref<string | null>(readToken())
+  const user = ref<User | null>(null)
+  const loading = ref(false)
+  const error = ref<string | null>(null)
 
-  const autenticado = computed(() => token.value !== null)
+  const isAuthenticated = computed(() => token.value !== null)
 
   async function login(input: LoginInput): Promise<void> {
-    carregando.value = true
-    erro.value = null
+    loading.value = true
+    error.value = null
     try {
       const res = await api.post<AuthResponse>('/api/auth/login', input)
       token.value = res.token
-      usuario.value = res.usuario
-      guardarToken(res.token)
+      user.value = res.user
+      saveToken(res.token)
     } catch (e) {
-      erro.value = e instanceof Error ? e.message : 'Falha ao entrar.'
+      error.value = e instanceof Error ? e.message : 'Falha ao entrar.'
       throw e
     } finally {
-      carregando.value = false
+      loading.value = false
     }
   }
 
   async function setup(input: SetupInput): Promise<void> {
-    carregando.value = true
-    erro.value = null
+    loading.value = true
+    error.value = null
     try {
-      await api.post<{ usuario: Usuario }>('/api/auth/setup', input)
+      await api.post<{ user: User }>('/api/auth/setup', input)
     } catch (e) {
-      erro.value = e instanceof Error ? e.message : 'Falha ao criar a conta.'
+      error.value = e instanceof Error ? e.message : 'Falha ao criar a conta.'
       throw e
     } finally {
-      carregando.value = false
+      loading.value = false
     }
   }
 
-  /** Valida o token guardado e carrega o usuário (GET /api/auth/me). */
+  /** Validates the stored token and loads the user (GET /api/auth/me). */
   async function me(): Promise<boolean> {
     if (!token.value) return false
     try {
-      const res = await api.get<{ usuario: Usuario }>('/api/auth/me')
-      usuario.value = res.usuario
+      const res = await api.get<{ user: User }>('/api/auth/me')
+      user.value = res.user
       return true
     } catch {
       token.value = null
-      usuario.value = null
-      guardarToken(null)
+      user.value = null
+      saveToken(null)
       return false
     }
   }
@@ -64,18 +64,18 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       if (token.value) await api.post('/api/auth/logout', {})
     } catch {
-      // sair localmente mesmo se a API falhar (logout é stateless)
+      // log out locally even if the API fails (logout is stateless)
     }
     token.value = null
-    usuario.value = null
-    guardarToken(null)
+    user.value = null
+    saveToken(null)
   }
 
-  function limparSessaoLocal(): void {
+  function clearLocalSession(): void {
     token.value = null
-    usuario.value = null
-    guardarToken(null)
+    user.value = null
+    saveToken(null)
   }
 
-  return { token, usuario, carregando, erro, autenticado, login, setup, me, logout, limparSessaoLocal }
+  return { token, user, loading, error, isAuthenticated, login, setup, me, logout, clearLocalSession }
 })
