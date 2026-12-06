@@ -31,11 +31,21 @@ export const useVisitsStore = defineStore('visits', () => {
     return visit
   }
 
+  async function update(id: string, patch: Partial<VisitInput>): Promise<void> {
+    const visit = await api.patch<Visit>(`/api/visits/${id}`, patch)
+    const item = visits.value.find((v) => v.id === id)
+    if (item) Object.assign(item, visit)
+  }
+
+  function byId(id: string): Visit | undefined {
+    return visits.value.find((v) => v.id === id)
+  }
+
   async function updateStatus(id: string, status: Visit['status']): Promise<void> {
     const visit = await api.patch<Visit>(`/api/visits/${id}`, { status })
     const item = visits.value.find((v) => v.id === id)
     if (item) Object.assign(item, visit)
   }
 
-  return { visits, loading, loaded, error, load, create, updateStatus }
+  return { visits, loading, loaded, error, load, create, update, byId, updateStatus }
 })

@@ -168,7 +168,7 @@ export const propertySchema = z.object({
   city: z.string().trim().min(1, 'Informe a cidade').max(120),
   state: z.string().trim().length(2).toUpperCase(),
   zipCode: z.string().trim().max(10).optional(),
-  financing: z.boolean(),
+  financing: z.boolean().default(false),
   exchange: z.boolean().optional(),
   status: z.enum(PROPERTY_STATUSES),
   description: z.string().trim().max(5000).optional(),

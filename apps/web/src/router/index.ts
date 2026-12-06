@@ -6,9 +6,17 @@ const router = createRouter({
   routes: [
     { path: '/', name: 'dashboard', component: () => import('@/views/DashboardView.vue') },
     { path: '/leads', name: 'leads', component: () => import('@/views/LeadsView.vue') },
+    { path: '/leads/new', name: 'leads-new', component: () => import('@/views/LeadFormView.vue') },
+    { path: '/leads/:id/edit', name: 'leads-edit', component: () => import('@/views/LeadFormView.vue') },
     { path: '/properties', name: 'properties', component: () => import('@/views/PropertiesView.vue') },
+    { path: '/properties/new', name: 'properties-new', component: () => import('@/views/PropertyFormView.vue') },
+    { path: '/properties/:id/edit', name: 'properties-edit', component: () => import('@/views/PropertyFormView.vue') },
     { path: '/deals', name: 'deals', component: () => import('@/views/FunnelView.vue') },
+    { path: '/deals/new', name: 'deals-new', component: () => import('@/views/DealFormView.vue') },
+    { path: '/deals/:id/edit', name: 'deals-edit', component: () => import('@/views/DealFormView.vue') },
     { path: '/visits', name: 'visits', component: () => import('@/views/AgendaView.vue') },
+    { path: '/visits/new', name: 'visits-new', component: () => import('@/views/VisitFormView.vue') },
+    { path: '/visits/:id/edit', name: 'visits-edit', component: () => import('@/views/VisitFormView.vue') },
     {
       path: '/login',
       name: 'login',

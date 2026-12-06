@@ -19,9 +19,17 @@ export const NAV_ITEMS: NavItem[] = [
 export const ROUTE_LABELS: Record<string, string> = {
   dashboard: 'Dashboard',
   leads: 'Leads / Clientes',
+  'leads-new': 'Novo lead',
+  'leads-edit': 'Editar lead',
   properties: 'Imóveis',
+  'properties-new': 'Novo imóvel',
+  'properties-edit': 'Editar imóvel',
   deals: 'Funil',
+  'deals-new': 'Nova negociação',
+  'deals-edit': 'Editar negociação',
   visits: 'Agenda',
+  'visits-new': 'Agendar visita',
+  'visits-edit': 'Editar visita',
   login: 'Entrar',
   setup: 'Primeiro acesso',
 }

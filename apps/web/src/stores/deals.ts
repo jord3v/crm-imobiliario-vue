@@ -31,11 +31,21 @@ export const useDealsStore = defineStore('deals', () => {
     return deal
   }
 
+  async function update(id: string, patch: Partial<DealInput>): Promise<void> {
+    const deal = await api.patch<Deal>(`/api/deals/${id}`, patch)
+    const item = deals.value.find((d) => d.id === id)
+    if (item) Object.assign(item, deal)
+  }
+
+  function byId(id: string): Deal | undefined {
+    return deals.value.find((d) => d.id === id)
+  }
+
   async function moveToStage(id: string, stage: DealStage): Promise<void> {
     const deal = await api.patch<Deal>(`/api/deals/${id}`, { stage })
     const item = deals.value.find((d) => d.id === id)
     if (item) Object.assign(item, deal)
   }
 
-  return { deals, loading, loaded, error, load, create, moveToStage }
+  return { deals, loading, loaded, error, load, create, update, byId, moveToStage }
 })

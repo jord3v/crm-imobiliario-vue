@@ -6,14 +6,11 @@ import {
   LEAD_STATUSES,
   LEAD_STATUS_LABEL,
   type Lead,
-  type LeadInput,
-  type LeadInterest,
-  type LeadSource,
-  type LeadStatus,
 } from '@crm/shared'
 import { MessageCircle, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
-import { computed, h, onMounted, reactive, ref } from 'vue'
+import { computed, h, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import ApiAlert from '@/components/ApiAlert.vue'
 import FilterSelect, { type SelectOption } from '@/components/FilterSelect.vue'
 import DataTable from '@/components/layout/DataTable.vue'
@@ -28,61 +25,30 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
 import { formatBRL, initials, whatsappLink } from '@/lib/utils'
 import { useLeadsStore } from '@/stores/leads'
 
 const store = useLeadsStore()
-const saveError = ref<string | null>(null)
+const router = useRouter()
 
 onMounted(() => void store.load())
 
 const statusFilter = ref('all')
 const sourceFilter = ref('all')
-const dialogOpen = ref(false)
 const deleteDialogOpen = ref(false)
-const editing = ref<Lead | null>(null)
 const toDelete = ref<Lead | null>(null)
 
 const statusOptions: SelectOption[] = LEAD_STATUSES.map((s) => ({ value: s, label: LEAD_STATUS_LABEL[s] }))
 const sourceOptions: SelectOption[] = LEAD_SOURCES.map((s) => ({ value: s, label: s }))
-const interestOptions: SelectOption[] = [
-  { value: 'buy', label: 'Compra' },
-  { value: 'rent', label: 'Aluguel' },
-]
-
-const form = reactive<LeadInput>({
-  name: '',
-  phone: '',
-  email: '',
-  source: 'WhatsApp' as LeadSource,
-  interest: 'buy' as LeadInterest,
-  minPrice: undefined,
-  maxPrice: undefined,
-  status: 'new' as LeadStatus,
-  propertyId: undefined,
-  notes: '',
-})
 
 const filteredLeads = computed(() =>
   store.leads.filter((l) => {
@@ -98,39 +64,12 @@ function priceRange(lead: Lead): string {
   return '—'
 }
 
-function openNew() {
-  editing.value = null
-  Object.assign(form, {
-    name: '', phone: '', email: '', source: 'WhatsApp', interest: 'buy',
-    minPrice: undefined, maxPrice: undefined, status: 'new',
-    propertyId: undefined, notes: '',
-  })
-  saveError.value = null
-  dialogOpen.value = true
+function openNew(): void {
+  void router.push('/leads/new')
 }
 
-function openEdit(lead: Lead) {
-  editing.value = lead
-  Object.assign(form, { ...lead })
-  saveError.value = null
-  dialogOpen.value = true
-}
-
-async function save() {
-  if (!form.name.trim() || !form.phone.trim()) return
-  saveError.value = null
-  try {
-    if (editing.value) {
-      await store.update(editing.value.id, { ...form })
-      toast.success('Lead atualizado.')
-    } else {
-      await store.create({ ...form })
-      toast.success('Lead criado.')
-    }
-    dialogOpen.value = false
-  } catch (e) {
-    saveError.value = e instanceof Error ? e.message : 'Falha ao salvar o lead.'
-  }
+function openEdit(lead: Lead): void {
+  void router.push(`/leads/${lead.id}/edit`)
 }
 
 function askDelete(lead: Lead) {
@@ -271,68 +210,6 @@ const columns: ColumnDef<Lead, unknown>[] = [
         </div>
       </template>
     </DataTable>
-
-    <Dialog v-model:open="dialogOpen">
-      <DialogContent class="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{{ editing ? 'Editar lead' : 'Novo lead' }}</DialogTitle>
-          <DialogDescription>
-            {{ editing ? 'Atualize os dados do lead.' : 'Preencha os dados do novo lead.' }}
-          </DialogDescription>
-        </DialogHeader>
-        <form class="space-y-4" @submit.prevent="save">
-          <div class="space-y-2">
-            <Label for="lead-name">Nome *</Label>
-            <Input id="lead-name" v-model="form.name" placeholder="Nome completo" />
-          </div>
-          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div class="space-y-2">
-              <Label for="lead-phone">Telefone / WhatsApp *</Label>
-              <Input id="lead-phone" v-model="form.phone" placeholder="(11) 98765-4321" />
-            </div>
-            <div class="space-y-2">
-              <Label for="lead-email">E-mail</Label>
-              <Input id="lead-email" v-model="form.email" type="email" placeholder="email@exemplo.com" />
-            </div>
-          </div>
-          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div class="space-y-2">
-              <Label>Origem</Label>
-              <FilterSelect v-model="form.source" :options="sourceOptions" />
-            </div>
-            <div class="space-y-2">
-              <Label>Interesse</Label>
-              <FilterSelect v-model="form.interest" :options="interestOptions" />
-            </div>
-          </div>
-          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div class="space-y-2">
-              <Label for="lead-min">Valor mínimo (R$)</Label>
-              <Input id="lead-min" v-model.number="form.minPrice" type="number" min="0" />
-            </div>
-            <div class="space-y-2">
-              <Label for="lead-max">Valor máximo (R$)</Label>
-              <Input id="lead-max" v-model.number="form.maxPrice" type="number" min="0" />
-            </div>
-          </div>
-          <div class="space-y-2">
-            <Label>Status</Label>
-            <FilterSelect v-model="form.status" :options="statusOptions" />
-          </div>
-          <div class="space-y-2">
-            <Label for="lead-notes">Observações</Label>
-            <Textarea id="lead-notes" v-model="form.notes" placeholder="Preferências do cliente..." />
-          </div>
-          <Alert v-if="saveError" variant="destructive">
-            <AlertDescription>{{ saveError }}</AlertDescription>
-          </Alert>
-          <DialogFooter>
-            <Button variant="outline" type="button" @click="dialogOpen = false">Cancelar</Button>
-            <Button type="submit">Salvar</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
 
     <AlertDialog v-model:open="deleteDialogOpen">
       <AlertDialogContent>

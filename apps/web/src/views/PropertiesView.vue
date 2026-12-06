@@ -9,24 +9,45 @@ import {
   PROPERTY_TYPE_LABEL,
   type Property,
 } from '@crm/shared'
-import { Bath, BedDouble, Car, MessageCircle, Ruler } from 'lucide-vue-next'
+import { Bath, BedDouble, Car, MessageCircle, MoreHorizontal, Pencil, Plus, Ruler, Trash2 } from 'lucide-vue-next'
+import { toast } from 'vue-sonner'
 import { computed, h, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import ApiAlert from '@/components/ApiAlert.vue'
 import FilterSelect, { type SelectOption } from '@/components/FilterSelect.vue'
 import DataTable from '@/components/layout/DataTable.vue'
 import PageHeader from '@/components/layout/PageHeader.vue'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { formatBRL, whatsappLink } from '@/lib/utils'
 import { usePropertiesStore } from '@/stores/properties'
 
 const store = usePropertiesStore()
+const router = useRouter()
 
 onMounted(() => void store.load())
 
 const purposeFilter = ref('all')
 const typeFilter = ref('all')
 const statusFilter = ref('all')
+const deleteDialogOpen = ref(false)
+const toDelete = ref<Property | null>(null)
 
 const purposeOptions: SelectOption[] = PROPERTY_PURPOSES.map((p) => ({ value: p, label: PROPERTY_PURPOSE_LABEL[p] }))
 const typeOptions: SelectOption[] = PROPERTY_TYPES.map((t) => ({ value: t, label: PROPERTY_TYPE_LABEL[t] }))
@@ -46,6 +67,24 @@ function shareHref(property: Property): string {
     '',
     `Olá! Tenho este imóvel para você: ${property.code} — ${PROPERTY_TYPE_LABEL[property.type]} em ${property.neighborhood}, ${property.city}/${property.state}. ${formatBRL(property.price)} (${PROPERTY_PURPOSE_LABEL[property.purpose]}). ${property.bedrooms} quartos, ${property.area}m².`,
   )
+}
+
+function askDelete(property: Property): void {
+  toDelete.value = property
+  deleteDialogOpen.value = true
+}
+
+async function confirmDelete(): Promise<void> {
+  if (!toDelete.value) return
+  try {
+    await store.remove(toDelete.value.id)
+    toast.success('Imóvel excluído.')
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : 'Falha ao excluir o imóvel.')
+  } finally {
+    deleteDialogOpen.value = false
+    toDelete.value = null
+  }
 }
 
 const columns: ColumnDef<Property, unknown>[] = [
@@ -104,13 +143,37 @@ const columns: ColumnDef<Property, unknown>[] = [
     cell: ({ row }) => {
       const p = row.original
       return h(
-        Button,
-        { variant: 'outline', size: 'sm', asChild: true },
-        () =>
-          h('a', { href: shareHref(p), target: '_blank', rel: 'noopener' }, [
-            h(MessageCircle, { class: 'size-4' }),
-            ' WhatsApp',
+        DropdownMenu,
+        () => [
+          h(
+            DropdownMenuTrigger,
+            { asChild: true },
+            () =>
+              h(
+                Button,
+                { variant: 'ghost', size: 'icon', 'aria-label': 'Ações do imóvel' },
+                () => h(MoreHorizontal, { class: 'size-4' }),
+              ),
+          ),
+          h(DropdownMenuContent, { align: 'end' }, () => [
+            h(DropdownMenuItem, { asChild: true }, () =>
+              h(
+                'a',
+                { href: shareHref(p), target: '_blank', rel: 'noopener' },
+                [h(MessageCircle, { class: 'size-4' }), ' Compartilhar no WhatsApp'],
+              ),
+            ),
+            h(DropdownMenuItem, { onClick: () => void router.push(`/properties/${p.id}/edit`) }, () => [
+              h(Pencil, { class: 'size-4' }),
+              ' Editar',
+            ]),
+            h(
+              DropdownMenuItem,
+              { variant: 'destructive', onClick: () => askDelete(p) },
+              () => [h(Trash2, { class: 'size-4' }), ' Excluir'],
+            ),
           ]),
+        ],
       )
     },
   },
@@ -119,7 +182,11 @@ const columns: ColumnDef<Property, unknown>[] = [
 
 <template>
   <div class="space-y-6">
-    <PageHeader title="Imóveis" :description="`${filteredProperties.length} imóveis encontrados.`" />
+    <PageHeader title="Imóveis" :description="`${filteredProperties.length} imóveis encontrados.`">
+      <template #actions>
+        <Button @click="router.push('/properties/new')"><Plus class="size-4" /> Novo imóvel</Button>
+      </template>
+    </PageHeader>
 
     <ApiAlert :loading="store.loading" :error="store.error" @retry="store.load(true)" />
 
@@ -129,7 +196,7 @@ const columns: ColumnDef<Property, unknown>[] = [
       :loading="store.loading"
       search-placeholder="Buscar por código, bairro ou cidade..."
       empty-title="Nenhum imóvel encontrado"
-      empty-description="Ajuste os filtros para ver outros imóveis."
+      empty-description="Ajuste os filtros ou cadastre um novo imóvel."
     >
       <template #toolbar>
         <div class="w-full sm:w-44">
@@ -143,5 +210,21 @@ const columns: ColumnDef<Property, unknown>[] = [
         </div>
       </template>
     </DataTable>
+
+    <AlertDialog v-model:open="deleteDialogOpen">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Excluir imóvel?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {{ toDelete ? `O imóvel ${toDelete.code} será excluído permanentemente.` : '' }}
+            Essa ação não pode ser desfeita.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogAction @click="confirmDelete">Excluir</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </div>
 </template>

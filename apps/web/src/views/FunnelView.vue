@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { DEAL_STAGES, FUNNEL_COLUMNS, type Deal, type DealStage } from '@crm/shared'
-import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, Pencil, Plus } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import ApiAlert from '@/components/ApiAlert.vue'
 import PageHeader from '@/components/layout/PageHeader.vue'
 import { Badge } from '@/components/ui/badge'
@@ -17,6 +18,7 @@ import { usePropertiesStore } from '@/stores/properties'
 const dealsStore = useDealsStore()
 const leadsStore = useLeadsStore()
 const propertiesStore = usePropertiesStore()
+const router = useRouter()
 
 onMounted(() => {
   void dealsStore.load()
@@ -76,7 +78,11 @@ async function onDrop(event: DragEvent, stages: DealStage[]): Promise<void> {
     <PageHeader
       title="Funil de negociação"
       description="Arraste os cards entre as etapas ou use as setas. São 7 colunas — a última agrupa Fechado e Perdido."
-    />
+    >
+      <template #actions>
+        <Button @click="router.push('/deals/new')"><Plus class="size-4" /> Nova negociação</Button>
+      </template>
+    </PageHeader>
 
     <ApiAlert
       :loading="dealsStore.loading"
@@ -122,7 +128,14 @@ async function onDrop(event: DragEvent, stages: DealStage[]): Promise<void> {
                 >
                   <ChevronLeft class="size-4" />
                 </Button>
-                <span class="text-xs text-muted-foreground">Arraste ou use as setas</span>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Editar negociação"
+                  @click="router.push(`/deals/${deal.id}/edit`)"
+                >
+                  <Pencil class="size-4" />
+                </Button>
                 <Button
                   variant="ghost"
                   size="icon"

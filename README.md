@@ -351,25 +351,84 @@ template. O tema continua o do projeto: claro por padrão (com
 alternância para escuro no header), primário azul discreto e fonte
 Inter.
 
+## Cadastros em steps (sem modal)
+
+Todos os cadastros do CRM (criar e editar) são páginas dedicadas com
+wizard em steps — nada de modal para criar/editar (o `Dialog` só não
+existe mais nesses fluxos; o `AlertDialog` continua só para confirmar
+exclusões). O componente reutilizável é
+`apps/web/src/components/forms/FormStepper.vue`: indicador de progresso,
+navegação entre steps já visitados, validação por step com os mesmos
+schemas Zod compartilhados com a API (`.pick()` por step + validação do
+payload completo no submit), botões Voltar/Continuar e Salvar no último
+step, toast de sucesso e retorno à lista após salvar. A edição carrega
+os dados existentes e permite navegar entre os steps.
+
+Rotas:
+
+| Entidade | Criar | Editar |
+| --- | --- | --- |
+| Imóvel | `/properties/new` | `/properties/:id/edit` |
+| Lead | `/leads/new` | `/leads/:id/edit` |
+| Negociação | `/deals/new` | `/deals/:id/edit` |
+| Visita | `/visits/new` | `/visits/:id/edit` |
+
+Steps por entidade:
+
+- **Imóvel** — 1 Básico (código, tipo, finalidade, status) · 2 Detalhes
+  (preço, área, área do terreno, quartos, banheiros, vagas,
+  financiamento, permuta) · 3 Localização (CEP, bairro, cidade, UF) ·
+  4 Fotos e descrição (URLs de fotos, descrição, proprietário) ·
+  5 Revisão. No step de localização, ao informar um CEP válido o
+  endereço é preenchido automaticamente via
+  [ViaCEP](https://viacep.com.br) (bairro, cidade e UF); se o CEP não
+  existir ou o serviço falhar, aparece um aviso e o endereço é
+  preenchido manualmente.
+- **Lead** — 1 Dados (nome, telefone, e-mail) · 2 Interesse (origem,
+  interesse, faixa de valor, imóvel de interesse, status, observações)
+  · 3 Revisão.
+- **Negociação** — 1 Lead e imóvel · 2 Etapa e valor (etapa, valor,
+  observações) · 3 Revisão. Aceita `?leadId=...&propertyId=...` para
+  pré-preencher.
+- **Visita** — 1 Lead e imóvel · 2 Data e hora (data/hora, status,
+  observações) · 3 Revisão. Aceita `?leadId=...&propertyId=...` para
+  pré-preencher.
+
+Gestão de usuários continua só pela API (`/api/users`, admin) — não há
+tela de usuários no front (ver "O que ficou pendente").
+
+> **Correção (6 Dec 2026):** o cadastro de imóvel não existia no front
+> — a tela de Imóveis só listava e compartilhava no WhatsApp, sem
+> botão "Novo imóvel", sem edição e sem exclusão (o store tinha
+> `create/update/remove`, mas nada os chamava). A API sempre aceitou
+> `POST /api/properties` (verificado: 201 com payload completo). Junto
+> com a criação das páginas em steps, o schema compartilhado ganhou
+> `financing` com padrão `false` (`packages/shared`), pois antes o campo
+> era obrigatório sem default e um payload sem ele caía em 400.
+
 ## Páginas do front
 
 1. **Dashboard** (`/`) — KPIs (leads ativos, visitas na semana, imóveis
    disponíveis, valor em negociação), resumo do funil e próximas visitas.
 2. **Leads / Clientes** (`/leads`) — DataTable com busca global,
    ordenação, paginação e filtros por status/origem, criar e editar lead
-   em Dialog, excluir com confirmação (AlertDialog), chamar no WhatsApp,
-   toasts de sucesso/erro.
+   em páginas de steps (`/leads/new`, `/leads/:id/edit`), excluir com
+   confirmação (AlertDialog), chamar no WhatsApp, toasts de sucesso/erro.
 3. **Imóveis** (`/properties`) — DataTable com busca, ordenação por
-   preço/código, paginação e filtros por finalidade/tipo/status,
+   preço/código, paginação e filtros por finalidade/tipo/status, criar e
+   editar imóvel em páginas de steps (`/properties/new`,
+   `/properties/:id/edit`), excluir com confirmação (AlertDialog),
    compartilhar no WhatsApp por linha. A rota antiga `/imoveis`
    redireciona para cá.
 4. **Funil** (`/deals`) — Kanban com 7 colunas (Novo lead, Primeiro contato,
    Visita agendada, Visita realizada, Proposta enviada, Em negociação,
-   Fechado / Perdido). Mover por arrastar e soltar ou pelas setas. A rota
-   antiga `/funil` redireciona para cá.
+   Fechado / Perdido). Mover por arrastar e soltar ou pelas setas, criar
+   e editar negociação em páginas de steps (`/deals/new`,
+   `/deals/:id/edit`). A rota antiga `/funil` redireciona para cá.
 5. **Agenda** (`/visits`) — lista de visitas com data/hora, lead e imóvel
-   vinculados, agendar visita, marcar como realizada ou cancelar. A rota
-   antiga `/agenda` redireciona para cá.
+   vinculados, agendar e editar visita em páginas de steps (`/visits/new`,
+   `/visits/:id/edit`), marcar como realizada ou cancelar. A rota antiga
+   `/agenda` redireciona para cá.
 
 O visual segue o design system oficial do shadcn: fundo branco, neutros
 zinc, acento azul discreto (`--primary` azul), fonte Inter, sem gradientes
@@ -378,8 +437,9 @@ com botão de retry, e ações mostram toast (Sonner).
 
 ## O que ficou pendente
 
-1. **Integrações** — ViaCEP no cadastro de imóveis, Google Agenda nas visitas,
-   captura de leads de e-mail/WhatsApp.
+1. **Integrações** — Google Agenda nas visitas, captura de leads de
+   e-mail/WhatsApp. (ViaCEP no cadastro de imóveis já está feito — ver
+   "Cadastros em steps".)
 2. **Comissões e relatórios** — valores fechados por mês e relatório de funil.
 3. **Gestão de usuários no front** — hoje criar/desativar usuários é só pela
    API (`/api/users`, admin); falta uma tela de usuários no Vue.
@@ -391,8 +451,9 @@ Já feito e em produção: D1 remoto `crm-imobiliario`, Worker
 `crm-imobiliario-api`, Pages `crm-imobiliario-web`, deploy automático por
 push na `main` (Workers Builds + Pages), autenticação JWT (ver acima),
 componentes shadcn-vue oficiais, tabelas/colunas em inglês (migration
-0003), revisão de segurança (ver "Segurança") e o shell
-shadcn-vue-admin (ver acima).
+0003), revisão de segurança (ver "Segurança"), o shell
+shadcn-vue-admin (ver acima) e os cadastros em steps com autofill de
+endereço via ViaCEP (ver acima).
 
 ## Créditos
 
